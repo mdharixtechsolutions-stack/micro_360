@@ -1,0 +1,3 @@
+-- Operational seed data is intentionally not included.
+-- Create real branch, staff, customer, scheme, loan, collection, and ledger data
+-- through the authenticated application or an approved production import.
