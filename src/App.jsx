@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { apiFetch, setAuthToken } from './utils/api.js';
+import { apiFetch, getAuthToken, setAuthToken } from './utils/api.js';
 import { emitErpDataChanged, parseErpLocation, syncErpUrl } from './utils/urlNav.js';
 import { getFinanceType } from './domain/settingsConfig.js';
 import { LanguageProvider, useLanguage } from './utils/i18n.js';
@@ -11,6 +11,7 @@ import DashboardPage from './pages/DashboardPage.jsx';
 import LocationMaster from './pages/LocationMaster.jsx';
 import GroupMaster from './pages/GroupMaster.jsx';
 import SchemeMaster from './pages/SchemeMaster.jsx';
+import HolidayCalendarPage from './pages/HolidayCalendarPage.jsx';
 import CustomerList from './pages/CustomerList.jsx';
 import LoanEntry from './pages/LoanEntry.jsx';
 import SurveyEntryPage from './pages/SurveyEntryPage.jsx';
@@ -29,6 +30,7 @@ import MobileAppHubModal from './components/MobileAppHubModal.jsx';
 function AppShell() {
   const { setLang } = useLanguage();
   const [user, setUser] = useState(null);
+  const [restoringSession, setRestoringSession] = useState(() => Boolean(getAuthToken()));
   const [permissions, setPermissions] = useState({});
   const [screenPermissions, setScreenPermissions] = useState({});
   const [branches, setBranches] = useState([]);
@@ -204,6 +206,22 @@ function AppShell() {
     }
   }
 
+  useEffect(() => {
+    if (!getAuthToken()) return;
+    let active = true;
+    apiFetch('/auth/me')
+      .then((me) => {
+        if (active) handleAuthenticated(me.user, me.permissions, me.screenPermissions);
+      })
+      .catch(() => {
+        if (active) setAuthToken(null);
+      })
+      .finally(() => {
+        if (active) setRestoringSession(false);
+      });
+    return () => { active = false; };
+  }, []);
+
   function handleLogout() {
     setAuthToken(null);
     setUser(null);
@@ -274,6 +292,10 @@ function AppShell() {
       else if (activeModule === 'approvals' && activeSubTab === 'group_loan') navigateTo('approvals', 'individual_loan', null, { skipUrlPush: true });
     }
   }, [financeType, activeModule, activeSubTab, user?.id]);
+
+  if (restoringSession) {
+    return <div className="min-h-screen flex items-center justify-center text-slate-600">Restoring your Micro360 session...</div>;
+  }
 
   if (!user) {
     return <AuthGate onAuthenticated={handleAuthenticated} />;
@@ -358,6 +380,7 @@ function AppShell() {
       case 'master':
         if (activeSubTab === 'groups' && financeType !== 'INDIVIDUAL') return <GroupMaster perms={currentPerm} navContext={ctx} />;
         if (activeSubTab === 'schemes') return <SchemeMaster perms={currentPerm} settings={settings} navContext={ctx} />;
+        if (activeSubTab === 'holidays') return <HolidayCalendarPage perms={currentPerm} />;
         return <LocationMaster perms={currentPerm} navContext={ctx} />;
       case 'customer':
         return <CustomerList perms={currentPerm} navContext={ctx} onConvertToLoan={handleConvertToLoan} onNavigate={navigateTo} />;

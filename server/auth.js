@@ -1,8 +1,8 @@
 import crypto from 'node:crypto';
 import db from './db.js';
 
-// Runtime-generated secret fallback if SESSION_SECRET is not set in environment
-const SESSION_SECRET = process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex');
+// Keep tokens valid across server restarts when a stable secret is configured.
+const SESSION_SECRET = process.env.SESSION_SECRET || process.env.JWT_SECRET || crypto.randomBytes(32).toString('hex');
 
 export function hashPassword(password) {
   const salt = crypto.randomBytes(16).toString('hex');

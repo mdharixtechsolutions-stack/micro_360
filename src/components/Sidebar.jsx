@@ -17,7 +17,8 @@ export const MENU_TREE = [
     children: [
       { key: 'locations', label: 'Location / Center Master' },
       { key: 'groups', label: 'Group Master' },
-      { key: 'schemes', label: 'Scheme Master' }
+      { key: 'schemes', label: 'Scheme Master' },
+      { key: 'holidays', label: 'Holiday Calendar' }
     ]
   },
   { key: 'customer', label: 'Customer', icon: Users, children: [] },

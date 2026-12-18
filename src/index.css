@@ -33,6 +33,27 @@
   }
 }
 
+@layer components {
+  /* Keep form fields and grid columns from forcing dialogs wider than the viewport. */
+  form {
+    min-width: 0;
+  }
+
+  form > *,
+  form [class*="grid"] > * {
+    min-width: 0;
+  }
+
+  form :is(input, select, textarea) {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  form :is(input[type="file"]) {
+    width: 100%;
+  }
+}
+
 .tabular-nums {
   font-variant-numeric: tabular-nums;
 }
@@ -41,6 +62,15 @@
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.01em;
+}
+
+.login-card-scroll {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.login-card-scroll::-webkit-scrollbar {
+  display: none;
 }
 
 /* Soft fintech scrollbars */

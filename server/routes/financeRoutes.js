@@ -1,4 +1,6 @@
 import express from 'express';
+import { resolveCollectionDate } from '../../src/domain/collectionCalendar.js';
+import { calculateFixedOverduePenalty } from '../../src/domain/penalty.js';
 import db, { runInTransaction } from '../db.js';
 import { requireAuth, requirePerm, buildScopeFilter, resolveEffectiveScope } from '../auth.js';
 import { addInstallmentDate, calculateLoanSchedule, calculateOverduePenalty, round2 } from '../calc.js';
@@ -7,6 +9,21 @@ import { generatePrefixedCode } from '../prefixes.js';
 import { assertValidKycFields, logAudit } from '../audit.js';
 
 const router = express.Router();
+
+function getCollectionCalendar() {
+  const settings = db.prepare('SELECT skip_sundays FROM collection_calendar_settings WHERE id = 1').get();
+  const holidays = db.prepare('SELECT holiday_date, holiday_name FROM collection_holidays').all();
+  return { skipSundays: settings ? Boolean(settings.skip_sundays) : true, holidays };
+}
+
+function collectionDateInfo(dueDate, calendar) {
+  return resolveCollectionDate(dueDate, calendar);
+}
+
+function getLoanPenaltyDue(loanId, penaltyAmount, asOfDate) {
+  const installments = db.prepare('SELECT due_date, paid_date, status, paid_penalty FROM loan_installments WHERE loan_id = ? AND due_date < ?').all(loanId, asOfDate);
+  return calculateFixedOverduePenalty(installments, penaltyAmount, asOfDate);
+}
 
 // ============================================================================
 // HELPER: DISBURSEMENT ACCOUNTING POSTING
@@ -313,6 +330,25 @@ function applyApprovedCollectionTx(tx, colRow, approverId, remarks = '') {
     `).run(newOutPrin, newOutInt, newSavBal, newLoanStatus, loan.id);
   }
 
+  let penaltyRemaining = round2(Math.max(0, Number(colRow.penalty_amount || 0)));
+  if (penaltyRemaining > 0) {
+    const overduePenaltyRows = tx.prepare(`
+      SELECT * FROM loan_installments
+      WHERE loan_id = ? AND due_date < ?
+      ORDER BY due_date ASC, installment_no ASC
+    `).all(loan.id, cDate);
+    for (const inst of overduePenaltyRows) {
+      if (penaltyRemaining <= 0.009) break;
+      if (String(inst.status || '').toUpperCase() === 'PAID' && inst.paid_date && inst.paid_date <= inst.due_date) continue;
+      const accrued = Math.max(0, Number(loan.penalty_amount || 0) - Number(inst.paid_penalty || 0));
+      const applied = round2(Math.min(penaltyRemaining, accrued));
+      if (applied <= 0) continue;
+      tx.prepare('UPDATE loan_installments SET paid_penalty = ? WHERE id = ?')
+        .run(round2(Number(inst.paid_penalty || 0) + applied), inst.id);
+      penaltyRemaining = round2(penaltyRemaining - applied);
+    }
+  }
+
   if (newLoanStatus === 'CLOSED') {
     const approverStaff = approverId ? tx.prepare('SELECT id, full_name FROM staff WHERE id = ?').get(Number(approverId)) : null;
     appendLoanStageTx(tx, loan.id, 'CLOSED', 'Full principal and interest recovered; loan closed', approverStaff || { id: approverId, full_name: 'System' });
@@ -405,6 +441,10 @@ function recordCollectionTx(tx, {
     WHERE loan_id = ? AND status != 'PAID'
     ORDER BY installment_no ASC
   `).all(loan.id);
+  const accruedPenalty = getLoanPenaltyDue(loan.id, loan.penalty_amount, cDate);
+  if (Number(penaltyAmount || 0) > accruedPenalty + 0.01) {
+    throw new Error(`Penalty exceeds the accrued overdue amount (${round2(accruedPenalty).toFixed(2)})`);
+  }
   const installments = orderInstallmentsForTarget(rawInstallments, targetInstallmentNo);
 
   let pEst = 0;
@@ -1004,8 +1044,8 @@ function createCustomerInsideTx(tx, newCust, loanType, branchId, locationId, gro
       (customer_code, loan_type, branch_id, location_id, group_id, full_name, mobile, address, dob, gender, occupation,
        aadhaar_no, pan_no, id_proof_type, id_proof_number, photo_data, kyc_doc_data, thumb_data, signature_data, kyc_status,
        nominee_name, nominee_relation, nominee_age, nominee_dob, nominee_mobile, nominee_id_ref, nominee_address, nominee_photo_data, nominee_signature_data,
-       guarantor_name, guarantor_mobile, status)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ACTIVE')
+       guarantor_name, guarantor_mobile, gps_lat, gps_lng, location_address, gps_captured_at, status)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ACTIVE')
   `).run(
     code, loanType, branchId ? Number(branchId) : null, locationId ? Number(locationId) : null, groupId ? Number(groupId) : null,
     newCust.fullName.trim(), newCust.mobile.trim(), newCust.address.trim(),
@@ -1016,7 +1056,10 @@ function createCustomerInsideTx(tx, newCust, loanType, branchId, locationId, gro
     newCust.nomineeName || '', newCust.nomineeRelation || '', newCust.nomineeAge || '', newCust.nomineeDob || '',
     newCust.nomineeMobile || '', newCust.nomineeIdRef || '', newCust.nomineeAddress || '',
     newCust.nomineePhotoData || '', newCust.nomineeSignatureData || '',
-    newCust.guarantorName || '', newCust.guarantorMobile || ''
+    newCust.guarantorName || '', newCust.guarantorMobile || '',
+    newCust.gpsLat !== null && newCust.gpsLat !== '' && newCust.gpsLat !== undefined ? Number(newCust.gpsLat) : null,
+    newCust.gpsLng !== null && newCust.gpsLng !== '' && newCust.gpsLng !== undefined ? Number(newCust.gpsLng) : null,
+    newCust.locationAddress || '', newCust.gpsCapturedAt || ''
   );
 
   if (groupId && loanType === 'GROUP') {
@@ -1063,6 +1106,7 @@ router.post('/loans/group', requireAuth, requirePerm('entry', 'create'), (req, r
       disbursementDate, disbursementRef = '', members = [],
       customerSignatureData = '', customerThumbData = '', nomineeSignatureData = '',
       gpsLat = null, gpsLng = null, gpsCapturedAt = '',
+      locationAddress = '',
       parentLoanId = null, isAddonLoan = false, enachMandate = null
     } = req.body || {};
 
@@ -1185,6 +1229,11 @@ router.post('/loans/group', requireAuth, requirePerm('entry', 'create'), (req, r
           gpsLng !== null && gpsLng !== '' ? Number(gpsLng) : null,
           String(gpsCapturedAt || '')
         );
+
+        tx.prepare('UPDATE loans SET penalty_amount = ? WHERE id = ?').run(
+          Math.max(0, Number(scheme.penalty_amount || 0)), lRes.lastInsertRowid
+        );
+        tx.prepare('UPDATE loans SET location_address = ? WHERE id = ?').run(String(locationAddress || ''), lRes.lastInsertRowid);
         const loanId = lRes.lastInsertRowid;
 
         for (const inst of calc.schedule) {
@@ -1236,9 +1285,11 @@ router.post('/loans/individual', requireAuth, requirePerm('entry', 'create'), (r
       interestBasis = 'ANNUAL', monthlyInterestRate = null, monthlyStyle = 'MONTHLY_FLAT',
       tenure = 12, installmentFrequency = 'WEEKLY',
       processingFees = 0, insuranceFees = 0, savingsEnabled = false, savingsAmount = 0,
+      penaltyAmount = null,
       approvalStatus: rawApprovalStatus = 'PENDING', disbursementMode = 'CASH', disbursementDate, disbursementRef = '',
       customerSignatureData = '', customerThumbData = '', nomineeSignatureData = '',
       gpsLat = null, gpsLng = null, gpsCapturedAt = '',
+      locationAddress = '',
       parentLoanId = null, isAddonLoan = false, enachMandate = null
     } = req.body || {};
 
@@ -1362,6 +1413,10 @@ router.post('/loans/individual', requireAuth, requirePerm('entry', 'create'), (r
       );
 
       const loanId = lRes.lastInsertRowid;
+      tx.prepare('UPDATE loans SET penalty_amount = ? WHERE id = ?').run(
+        Math.max(0, Number(penaltyAmount ?? scheme?.penalty_amount ?? 0)), loanId
+      );
+      tx.prepare('UPDATE loans SET location_address = ? WHERE id = ?').run(String(locationAddress || ''), loanId);
       const insInst = tx.prepare(`
         INSERT INTO loan_installments (loan_id, installment_no, due_date, principal_due, interest_due, savings_due, total_due)
         VALUES (?, ?, ?, ?, ?, ?, ?)
@@ -1956,6 +2011,7 @@ router.post('/collections/:id/approve', requireAuth, handleCollectionApprovalDec
 // ============================================================================
 router.get('/billing/group-sheet/:groupId', requireAuth, requirePerm('billing', 'view'), (req, res) => {
   const today = req.query.date || new Date().toISOString().slice(0, 10);
+  const calendar = getCollectionCalendar();
   const group = db.prepare(`
     SELECT g.*, b.branch_name, b.address AS branch_address, b.contact_number AS branch_contact, loc.location_name
     FROM groups_master g
@@ -1985,6 +2041,7 @@ router.get('/billing/group-sheet/:groupId', requireAuth, requirePerm('billing', 
       .filter((i) => i.due_date < today)
       .reduce((s, i) => round2(s + (i.total_due - i.paid_amount)), 0);
     const currentDue = nextInst ? round2(nextInst.total_due - nextInst.paid_amount) : 0;
+    const scheduleDate = collectionDateInfo(nextInst?.due_date || today, calendar);
 
     return {
       loan_id: loan.id,
@@ -1997,9 +2054,13 @@ router.get('/billing/group-sheet/:groupId', requireAuth, requirePerm('billing', 
       customer_mobile: loan.customer_mobile,
       installment_no: nextInst?.installment_no || loan.tenure,
       due_date: nextInst?.due_date || today,
+      scheduled_collection_date: scheduleDate.collectionDate,
+      collection_date_shifted: scheduleDate.shifted,
+      collection_date_shift_reason: scheduleDate.reason,
       emi_due: nextInst ? round2((nextInst.principal_due - nextInst.paid_principal) + (nextInst.interest_due - nextInst.paid_interest)) : 0,
       savings_due: nextInst ? round2(Math.max(0, (nextInst.savings_due || 0) - (nextInst.paid_savings || 0))) : 0,
       arrears_due: arrears,
+      penalty_due: getLoanPenaltyDue(loan.id, loan.penalty_amount, today),
       total_due_now: currentDue,
       outstanding_principal: round2(loan.outstanding_principal || 0),
       outstanding_balance: round2(loan.outstanding_principal + loan.outstanding_interest),
@@ -2020,6 +2081,7 @@ router.get('/billing/group-sheet/:groupId', requireAuth, requirePerm('billing', 
 router.get('/billing/individual-sheet', requireAuth, requirePerm('billing', 'view'), (req, res) => {
   const { frequency = 'WEEKLY', q = '', branchId = '' } = req.query;
   const today = req.query.date || new Date().toISOString().slice(0, 10);
+  const calendar = getCollectionCalendar();
   const upFreq = String(frequency || 'WEEKLY').toUpperCase();
   const scope = buildScopeFilter(req.user, {
     branchCol: 'l.branch_id',
@@ -2065,6 +2127,7 @@ router.get('/billing/individual-sheet', requireAuth, requirePerm('billing', 'vie
     const currentDue = isMonthlyInterest
       ? monthlyInterestDue
       : (nextInst ? round2(nextInst.total_due - nextInst.paid_amount) : 0);
+    const scheduleDate = collectionDateInfo(nextInst?.due_date || today, calendar);
 
     return {
       loan_id: loan.id,
@@ -2083,11 +2146,15 @@ router.get('/billing/individual-sheet', requireAuth, requirePerm('billing', 'vie
       customer_mobile: loan.customer_mobile,
       installment_no: nextInst?.installment_no || loan.tenure,
       due_date: nextInst?.due_date || today,
+      scheduled_collection_date: scheduleDate.collectionDate,
+      collection_date_shifted: scheduleDate.shifted,
+      collection_date_shift_reason: scheduleDate.reason,
       emi_due: isMonthlyInterest
         ? monthlyInterestDue
         : (nextInst ? round2((nextInst.principal_due - nextInst.paid_principal) + (nextInst.interest_due - nextInst.paid_interest)) : 0),
       savings_due: nextInst ? round2(Math.max(0, (nextInst.savings_due || 0) - (nextInst.paid_savings || 0))) : 0,
       arrears_due: arrears,
+      penalty_due: getLoanPenaltyDue(loan.id, loan.penalty_amount, today),
       total_due_now: currentDue,
       due_status: arrears > 0 ? 'OVERDUE' : nextInst?.due_date === today ? 'DUE_TODAY' : 'UPCOMING',
       outstanding_balance: round2(loan.outstanding_principal + (isMonthlyInterest ? monthlyInterestDue : loan.outstanding_interest)),
@@ -2445,7 +2512,7 @@ router.get('/pending', requireAuth, requirePerm('pending_list', 'view'), (req, r
   });
 
   let sql = `
-    SELECT li.*, l.loan_no, l.loan_category, l.installment_frequency, l.branch_id, l.group_id, l.customer_id, l.installment_amount,
+    SELECT li.*, l.loan_no, l.loan_category, l.installment_frequency, l.penalty_amount AS loan_penalty_amount, l.branch_id, l.group_id, l.customer_id, l.installment_amount,
            c.full_name AS customer_name, c.mobile AS customer_mobile, c.customer_code,
            b.branch_name, g.group_name,
            ROUND(li.total_due - li.paid_amount, 2) AS pending_amount,
@@ -2486,7 +2553,20 @@ router.get('/pending', requireAuth, requirePerm('pending_list', 'view'), (req, r
   }
 
   sql += ' ORDER BY li.due_date ASC, li.installment_no ASC';
-  res.json(db.prepare(sql).all(...params));
+  const calendar = getCollectionCalendar();
+  const rows = db.prepare(sql).all(...params).map((row) => {
+    const dateInfo = row.loan_category === 'GROUP' ? collectionDateInfo(row.due_date, calendar) : null;
+    const overdue = row.due_date < today && Number(row.pending_amount || 0) > 0;
+    return {
+      ...row,
+      estimated_penalty: overdue ? round2(Math.max(0, Number(row.loan_penalty_amount || 0) - Number(row.paid_penalty || 0))) : 0,
+      original_due_date: row.due_date,
+      scheduled_collection_date: dateInfo?.collectionDate || row.due_date,
+      collection_date_shifted: Boolean(dateInfo?.shifted),
+      collection_date_shift_reason: dateInfo?.reason || ''
+    };
+  });
+  res.json(rows);
 });
 
 // ============================================================================
@@ -2500,7 +2580,7 @@ router.get('/reports/demand_vs_collection/:groupId/members', requireAuth, requir
     ownerCols: ['l.staff_id', 'l.created_by']
   });
   let sql = `
-    SELECT l.id AS loan_id, l.loan_no, l.loan_status, l.installment_frequency,
+    SELECT l.id AS loan_id, l.loan_no, l.loan_status, l.installment_frequency, l.penalty_amount AS fixed_penalty_amount,
            c.id AS customer_id, c.customer_code, c.full_name AS customer_name, c.mobile AS customer_mobile,
            COUNT(li.id) AS installments_count,
            MIN(li.due_date) AS first_due_in_range,
@@ -2522,7 +2602,18 @@ router.get('/reports/demand_vs_collection/:groupId/members', requireAuth, requir
     params.push(from, to);
   }
   sql += ' GROUP BY l.id ORDER BY c.full_name ASC';
-  res.json(db.prepare(sql).all(...params));
+  const rows = db.prepare(sql).all(...params).map((row) => {
+    const overdueRows = db.prepare(`
+      SELECT due_date, paid_penalty, paid_date, status FROM loan_installments
+      WHERE loan_id = ? AND due_date < ?
+    `).all(row.loan_id, new Date().toISOString().slice(0, 10));
+    const penaltyDemand = overdueRows.reduce((sum, inst) => {
+      const paidOnTime = String(inst.status || '').toUpperCase() === 'PAID' && inst.paid_date && inst.paid_date <= inst.due_date;
+      return sum + (paidOnTime ? 0 : Math.max(0, Number(row.fixed_penalty_amount || 0) - Number(inst.paid_penalty || 0)));
+    }, 0);
+    return { ...row, penalty_demand: round2(penaltyDemand) };
+  });
+  res.json(rows);
 });
 
 router.get('/reports/:type', requireAuth, requirePerm('reports', 'view'), (req, res) => {
@@ -2550,6 +2641,7 @@ router.get('/reports/:type', requireAuth, requirePerm('reports', 'view'), (req, 
   });
 
   if (type === 'demand_vs_collection') {
+    const calendar = getCollectionCalendar();
     const dateCond = (from && to)
       ? ' AND li.due_date BETWEEN ? AND ?'
       : (nextCollectionDate ? ' AND li.due_date = ?' : '');
@@ -2601,7 +2693,7 @@ router.get('/reports/:type', requireAuth, requirePerm('reports', 'view'), (req, 
     const groupsRows = db.prepare(sql).all(...params);
 
     const memberStmtSql = `
-      SELECT l.id AS loan_id, l.loan_no, l.loan_status, l.installment_frequency,
+      SELECT l.id AS loan_id, l.loan_no, l.loan_status, l.installment_frequency, l.penalty_amount AS fixed_penalty_amount,
              c.id AS customer_id, c.customer_code, c.full_name AS customer_name, c.mobile AS customer_mobile,
              COUNT(li.id) AS installments_count,
              CASE
@@ -2630,12 +2722,36 @@ router.get('/reports/:type', requireAuth, requirePerm('reports', 'view'), (req, 
     `;
     const memberStmt = db.prepare(memberStmtSql);
     const enriched = groupsRows.map((row) => {
-      const members = memberStmt.all(arrearCutoff, ...dateParams, row.group_id);
+      const members = memberStmt.all(arrearCutoff, ...dateParams, row.group_id).map((member) => {
+        const overdueRows = db.prepare(`
+          SELECT due_date, paid_penalty, paid_date, status FROM loan_installments
+          WHERE loan_id = ? AND due_date < ?
+        `).all(member.loan_id, today);
+          const penaltyDemand = overdueRows.reduce((sum, inst) => {
+            const paidOnTime = String(inst.status || '').toUpperCase() === 'PAID' && inst.paid_date && inst.paid_date <= inst.due_date;
+            return sum + (paidOnTime ? 0 : Math.max(0, Number(member.fixed_penalty_amount || 0) - Number(inst.paid_penalty || 0)));
+          }, 0);
+        return { ...member, penalty_demand: round2(penaltyDemand) };
+      });
       const arrearsDemand = round2(members.reduce((sum, m) => sum + Number(m.arrears_due || 0), 0));
+      const penaltyDemand = round2(members.reduce((sum, m) => sum + Number(m.penalty_demand || 0), 0));
+      const nextDate = collectionDateInfo(row.next_collection_date, calendar);
       return {
         ...row,
+        scheduled_collection_date: nextDate.collectionDate,
+        collection_date_shifted: nextDate.shifted,
+        collection_date_shift_reason: nextDate.reason,
         arrears_demand: arrearsDemand,
-        members
+        penalty_demand: penaltyDemand,
+        members: members.map((member) => {
+          const dueDate = collectionDateInfo(member.first_due_in_range, calendar);
+          return {
+            ...member,
+            scheduled_collection_date: dueDate.collectionDate,
+            collection_date_shifted: dueDate.shifted,
+            collection_date_shift_reason: dueDate.reason
+          };
+        })
       };
     });
 
@@ -5333,6 +5449,21 @@ router.post('/approvals/waivers/:id/decision', requireAuth, (req, res) => {
       if (norm === 'APPROVED') {
         tx.prepare('UPDATE loans SET penalty_balance = MAX(0, ROUND(penalty_balance - ?, 2)) WHERE id = ?')
           .run(round2(pw.waiver_amount), pw.loan_id);
+        const loan = tx.prepare('SELECT penalty_amount FROM loans WHERE id = ?').get(pw.loan_id);
+        let waiverRemaining = round2(Math.max(0, Number(pw.waiver_amount || 0)));
+        const targetInstallments = pw.installment_id
+          ? tx.prepare('SELECT id, paid_penalty FROM loan_installments WHERE id = ? AND loan_id = ?').all(pw.installment_id, pw.loan_id)
+          : tx.prepare(`SELECT id, paid_penalty FROM loan_installments WHERE loan_id = ? AND due_date < ? ORDER BY due_date ASC, installment_no ASC`)
+            .all(pw.loan_id, new Date().toISOString().slice(0, 10));
+        for (const installment of targetInstallments) {
+          if (waiverRemaining <= 0.009) break;
+          const outstandingPenalty = Math.max(0, Number(loan?.penalty_amount || 0) - Number(installment.paid_penalty || 0));
+          const waived = round2(Math.min(waiverRemaining, outstandingPenalty));
+          if (waived <= 0) continue;
+          tx.prepare('UPDATE loan_installments SET paid_penalty = ? WHERE id = ?')
+            .run(round2(Number(installment.paid_penalty || 0) + waived), installment.id);
+          waiverRemaining = round2(waiverRemaining - waived);
+        }
       }
 
       logAudit(tx, {

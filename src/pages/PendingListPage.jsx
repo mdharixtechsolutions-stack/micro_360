@@ -182,7 +182,8 @@ export default function PendingListPage({ navContext, settings, onCollectShortcu
               { key: 'customer_mobile', label: 'Mobile' },
               { key: 'installment_no', label: 'Term #' },
               { key: 'due_date', label: 'Due Date' },
-              { key: 'pending_amount', label: 'Pending Amount' }
+              { key: 'pending_amount', label: 'Pending Amount' },
+              { key: 'estimated_penalty', label: 'Estimated Penalty' }
             ], filteredRows)}
             className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50"
           >
@@ -265,6 +266,7 @@ export default function PendingListPage({ navContext, settings, onCollectShortcu
                 <th className="py-3 px-4 font-semibold">Term & Frequency</th>
                 <th className="py-3 px-4 font-semibold">Due Date</th>
                 <th className="py-3 px-4 font-semibold text-right">Pending Due</th>
+                <th className="py-3 px-4 font-semibold text-right">Penalty</th>
                 <th className="py-3 px-4 font-semibold">Status</th>
                 <th className="py-3 px-4 font-semibold text-right">Action</th>
               </tr>
@@ -272,13 +274,13 @@ export default function PendingListPage({ navContext, settings, onCollectShortcu
             <tbody className="divide-y divide-slate-100">
               {loading && paged.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="py-10 text-center text-slate-500">
+                  <td colSpan={8} className="py-10 text-center text-slate-500">
                     Loading pending installments...
                   </td>
                 </tr>
               ) : paged.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="py-10 text-center text-slate-400">
+                  <td colSpan={8} className="py-10 text-center text-slate-400">
                     No pending installments matching current filters.
                   </td>
                 </tr>
@@ -306,6 +308,7 @@ export default function PendingListPage({ navContext, settings, onCollectShortcu
                       <td className="py-3 px-4 text-right font-mono-num font-bold text-slate-900">
                         {formatINR(row.pending_amount)}
                       </td>
+                      <td className="py-3 px-4 text-right font-mono-num font-semibold text-amber-700">{formatINR(row.estimated_penalty || 0)}</td>
                       <td className="py-3 px-4">
                         <StatusBadge status={isOverdue ? `OVERDUE ${daysPastDue}d` : row.status} />
                       </td>

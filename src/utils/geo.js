@@ -65,6 +65,25 @@ export function captureGpsTag(branchId = 1) {
   });
 }
 
+export function captureCurrentGpsTag() {
+  return new Promise((resolve, reject) => {
+    if (typeof navigator === 'undefined' || !navigator.geolocation) {
+      reject(new Error('Geolocation is not available in this browser.'));
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      (pos) => resolve({
+        lat: Number(pos.coords.latitude.toFixed(6)),
+        lng: Number(pos.coords.longitude.toFixed(6)),
+        capturedAt: new Date().toISOString(),
+        source: 'GPS'
+      }),
+      (err) => reject(new Error(err.code === 1 ? 'Allow location access in your browser to capture GPS.' : `Unable to capture location: ${err.message}`)),
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
+    );
+  });
+}
+
 export function formatGpsLabel(lat, lng, capturedAt) {
   if (lat === null || lat === undefined || lat === '' || lng === null || lng === undefined || lng === '') {
     return null;

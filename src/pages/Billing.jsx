@@ -193,6 +193,7 @@ export default function Billing({ perms, settings, navContext, onDataChanged }) 
       .map((r) => ({
         loanId: r.loan_id,
         paidAmount: Number(r.payAmount),
+        penaltyAmount: Number(r.penalty_due || 0),
         interestPaid: isMonthlyRed ? Number(r.interestPaid || 0) : undefined,
         principalPaid: isMonthlyRed ? Number(r.principalPaid || 0) : undefined,
         targetInstallmentNo: r.targetInstallmentNo || null,
@@ -325,7 +326,7 @@ export default function Billing({ perms, settings, navContext, onDataChanged }) 
     : groupSheet;
 
   const activeRows = collectMode === 'GROUP' ? visibleGroupSheet : indSheet;
-  const batchTotal = round2(activeRows.reduce((s, r) => s + Number(r.payAmount || 0), 0));
+  const batchTotal = round2(activeRows.reduce((s, r) => s + Number(r.payAmount || 0) + Number(r.penalty_due || 0), 0));
 
   return (
     <div className="space-y-4">
@@ -912,6 +913,7 @@ export default function Billing({ perms, settings, navContext, onDataChanged }) 
                           <th className="py-2.5 px-3 text-right">Due EMI</th>
                           <th className="py-2.5 px-3 text-right">Savings</th>
                           <th className="py-2.5 px-3 text-right">Arrears</th>
+                          <th className="py-2.5 px-3 text-right">Penalty</th>
                           <th className="py-2.5 px-3">Pay Amount</th>
                           <th className="py-2.5 px-3 text-right">Due Part Unpaid</th>
                           <th className="py-2.5 px-3">Mode</th>
@@ -920,13 +922,13 @@ export default function Billing({ perms, settings, navContext, onDataChanged }) 
                       <tbody className="divide-y divide-slate-100">
                         {sheetLoading ? (
                           <tr>
-                            <td colSpan={9} className="py-8 text-center text-slate-500">
+                            <td colSpan={10} className="py-8 text-center text-slate-500">
                               Loading EMI collection sheet...
                             </td>
                           </tr>
                         ) : activeRows.length === 0 ? (
                           <tr>
-                            <td colSpan={9} className="py-8 text-center text-slate-400">
+                            <td colSpan={10} className="py-8 text-center text-slate-400">
                               {collectMode === 'GROUP'
                                 ? 'Select a Group above to load active member loans.'
                                 : `No active Individual loans found under ${indFreq} frequency.`}
@@ -979,11 +981,13 @@ export default function Billing({ perms, settings, navContext, onDataChanged }) 
                                 </td>
                                 <td className="py-2 px-3 font-mono-num">
                                   <div>{row.due_date}</div>
+                                  {row.collection_date_shifted && <button type="button" onClick={() => handleCollectionDateChange(row.scheduled_collection_date)} className="text-[10px] text-amber-700 underline">Use {row.scheduled_collection_date} (previous workday)</button>}
                                   {row.due_status && <StatusBadge status={row.due_status} />}
                                 </td>
                                 <td className="py-2 px-3 text-right font-mono-num">{formatINR(row.emi_due)}</td>
                                 <td className="py-2 px-3 text-right font-mono-num">{formatINR(row.savings_due)}</td>
                                 <td className="py-2 px-3 text-right font-mono-num text-rose-600">{formatINR(row.arrears_due)}</td>
+                                <td className="py-2 px-3 text-right font-mono-num text-amber-700">{formatINR(row.penalty_due)}</td>
                                 <td className="py-2 px-3">
                                   <div className="flex items-center gap-1">
                                     <input

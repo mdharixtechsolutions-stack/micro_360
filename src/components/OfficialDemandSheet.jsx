@@ -81,6 +81,7 @@ export function OfficialDemandSheetDocument({
         const sumInterest = round2(members.reduce((s, m) => s + Number(m.interest_demand || 0), 0));
         const sumSavings = round2(members.reduce((s, m) => s + Number(m.savings_demand || 0), 0));
         const sumArrears = round2(members.reduce((s, m) => s + Number(m.arrears_due || 0), 0));
+        const sumPenalty = round2(members.reduce((s, m) => s + Number(m.penalty_demand || 0), 0));
         const sumDemand = round2(members.reduce((s, m) => s + Number(m.total_demand || 0), 0));
 
         return (
@@ -181,6 +182,7 @@ export function OfficialDemandSheetDocument({
                     <th className="py-1 px-1 border-r border-slate-300 text-right">Int Due</th>
                     <th className="py-1 px-1 border-r border-slate-300 text-right">Savings</th>
                     <th className="py-1 px-1 border-r border-slate-300 text-right">Arrears</th>
+                    <th className="py-1 px-1 border-r border-slate-300 text-right">Penalty</th>
                     <th className="py-1 px-1 border-r border-slate-300 text-right">Total Due</th>
                     <th className="py-1 px-1 border-r border-slate-300 text-center w-16">Collected</th>
                     <th className="py-1 px-1 text-center w-16">Sign</th>
@@ -189,7 +191,7 @@ export function OfficialDemandSheetDocument({
                 <tbody>
                   {members.length === 0 ? (
                     <tr>
-                      <td colSpan={12} className="py-5 text-center text-slate-500">
+                      <td colSpan={13} className="py-5 text-center text-slate-500">
                         No active member loan installments due for this group in the selected window.
                       </td>
                     </tr>
@@ -207,6 +209,7 @@ export function OfficialDemandSheetDocument({
                         <td className="py-2 px-1.5 border-r border-slate-300 text-right font-mono-num">{formatINR(m.interest_demand)}</td>
                         <td className="py-2 px-1.5 border-r border-slate-300 text-right font-mono-num">{formatINR(m.savings_demand)}</td>
                         <td className="py-2 px-1.5 border-r border-slate-300 text-right font-mono-num">{formatINR(m.arrears_due || 0)}</td>
+                        <td className="py-2 px-1.5 border-r border-slate-300 text-right font-mono-num text-amber-700">{formatINR(m.penalty_demand || 0)}</td>
                         <td className="py-2 px-1.5 border-r border-slate-300 text-right font-mono-num font-bold text-slate-900">
                           {formatINR(m.total_demand)}
                         </td>
@@ -229,6 +232,7 @@ export function OfficialDemandSheetDocument({
                     <td className="py-2 px-1.5 border-r border-slate-300 text-right font-mono-num">{formatINR(sumInterest)}</td>
                     <td className="py-2 px-1.5 border-r border-slate-300 text-right font-mono-num">{formatINR(sumSavings)}</td>
                     <td className="py-2 px-1.5 border-r border-slate-300 text-right font-mono-num">{formatINR(sumArrears)}</td>
+                    <td className="py-2 px-1.5 border-r border-slate-300 text-right font-mono-num text-amber-700">{formatINR(sumPenalty)}</td>
                     <td className="py-2 px-1.5 border-r border-slate-300 text-right font-mono-num">{formatINR(sumDemand)}</td>
                     <td className="py-2 px-1.5 border-r border-slate-300 text-right font-mono-num">
                       ₹ ________

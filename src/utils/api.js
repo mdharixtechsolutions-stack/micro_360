@@ -1,5 +1,12 @@
-// In-memory JWT Bearer token (never persisted to localStorage/sessionStorage)
-let authToken = null;
+// Keep the login token for this tab so a page reload can restore the session.
+const AUTH_TOKEN_KEY = 'micro360_auth_token';
+let authToken = (() => {
+  try {
+    return typeof window !== 'undefined' ? window.sessionStorage.getItem(AUTH_TOKEN_KEY) : null;
+  } catch (_) {
+    return null;
+  }
+})();
 
 const CONFIGURED_BASE = (
   typeof import.meta !== 'undefined' && import.meta.env && import.meta.env.VITE_API_BASE_URL
@@ -10,6 +17,14 @@ const LOCAL_BACKEND_BASE = 'http://localhost:4000/api';
 
 export function setAuthToken(token) {
   authToken = token || null;
+  try {
+    if (typeof window !== 'undefined') {
+      if (authToken) window.sessionStorage.setItem(AUTH_TOKEN_KEY, authToken);
+      else window.sessionStorage.removeItem(AUTH_TOKEN_KEY);
+    }
+  } catch (_) {
+    // Keep the in-memory session usable if browser storage is unavailable.
+  }
 }
 
 export function getAuthToken() {

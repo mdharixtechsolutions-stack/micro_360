@@ -110,6 +110,36 @@ export function initDatabase() {
       UNIQUE(staff_id, attendance_date)
     );
 
+    CREATE TABLE IF NOT EXISTS collection_holidays (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      holiday_date TEXT NOT NULL UNIQUE,
+      holiday_name TEXT NOT NULL,
+      notes TEXT DEFAULT '',
+      created_by INTEGER REFERENCES staff(id),
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS collection_calendar_settings (
+      id INTEGER PRIMARY KEY,
+      skip_sundays INTEGER NOT NULL DEFAULT 1,
+      updated_by INTEGER REFERENCES staff(id),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS staff_location_logs (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      staff_id INTEGER NOT NULL REFERENCES staff(id) ON DELETE CASCADE,
+      attendance_date TEXT NOT NULL,
+      latitude REAL NOT NULL,
+      longitude REAL NOT NULL,
+      location_address TEXT DEFAULT '',
+      action_tag TEXT NOT NULL DEFAULT 'Location Ping',
+      reference_type TEXT DEFAULT '',
+      reference_id INTEGER,
+      logged_at TEXT NOT NULL,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
     CREATE TABLE IF NOT EXISTS salary_slips (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       slip_no TEXT NOT NULL UNIQUE,
@@ -638,6 +668,7 @@ export function initDatabase() {
   `;
   db.exec(schema);
   db.syncMissingColumns(schema);
+  db.prepare('INSERT OR IGNORE INTO collection_calendar_settings (id, skip_sundays) VALUES (1, 1)').run();
 
   // Add columns required by app workflows to databases created from older schemas.
   ensureColumn('locations', 'branch_id', 'INTEGER REFERENCES branches(id)');
@@ -664,12 +695,17 @@ export function initDatabase() {
   ensureColumn('customers', 'nominee_address', "TEXT DEFAULT ''");
   ensureColumn('customers', 'nominee_photo_data', "TEXT DEFAULT ''");
   ensureColumn('customers', 'nominee_signature_data', "TEXT DEFAULT ''");
+  ensureColumn('customers', 'gps_lat', 'REAL');
+  ensureColumn('customers', 'gps_lng', 'REAL');
+  ensureColumn('customers', 'location_address', "TEXT DEFAULT ''");
+  ensureColumn('customers', 'gps_captured_at', "TEXT DEFAULT ''");
   ensureColumn('schemes', 'loan_amount', 'REAL NOT NULL DEFAULT 10000');
   ensureColumn('schemes', 'interest_method', "TEXT NOT NULL DEFAULT 'POST'");
   ensureColumn('schemes', 'processing_fees', 'REAL NOT NULL DEFAULT 0');
   ensureColumn('schemes', 'insurance_fees', 'REAL NOT NULL DEFAULT 0');
   ensureColumn('schemes', 'savings_enabled', 'INTEGER NOT NULL DEFAULT 0');
   ensureColumn('schemes', 'savings_amount', 'REAL NOT NULL DEFAULT 0');
+  ensureColumn('schemes', 'penalty_amount', 'REAL NOT NULL DEFAULT 0');
   ensureColumn('loans', 'location_id', 'INTEGER REFERENCES locations(id)');
   ensureColumn('loans', 'staff_id', 'INTEGER REFERENCES staff(id)');
   ensureColumn('loans', 'interest_method', "TEXT NOT NULL DEFAULT 'POST'");
@@ -692,6 +728,8 @@ export function initDatabase() {
   ensureColumn('loans', 'gps_lat', 'REAL');
   ensureColumn('loans', 'gps_lng', 'REAL');
   ensureColumn('loans', 'gps_captured_at', "TEXT DEFAULT ''");
+  ensureColumn('loans', 'location_address', "TEXT DEFAULT ''");
+  ensureColumn('loans', 'penalty_amount', 'REAL NOT NULL DEFAULT 0');
   ensureColumn('customer_surveys', 'gps_lat', 'REAL');
   ensureColumn('customer_surveys', 'gps_lng', 'REAL');
   ensureColumn('customer_surveys', 'gps_captured_at', "TEXT DEFAULT ''");

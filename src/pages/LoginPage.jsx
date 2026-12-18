@@ -141,7 +141,7 @@ export default function LoginPage({ onAuthenticated }) {
   }
 
   return (
-    <div className="relative min-h-screen w-screen flex items-center justify-center p-4 sm:p-6 overflow-x-hidden overflow-y-auto bg-gradient-to-br from-blue-950 via-slate-900 to-indigo-950">
+    <div className="fixed inset-0 z-0 h-[100dvh] w-full flex items-center justify-center p-3 sm:p-6 overflow-hidden bg-gradient-to-br from-blue-950 via-slate-900 to-indigo-950">
       {/* Full-Viewport Background Image */}
       {!bgFailed && (
         <img
@@ -159,9 +159,9 @@ export default function LoginPage({ onAuthenticated }) {
 
       {/* Centered Translucent Glassmorphism Login Card */}
       <div
-        className={`relative z-10 w-full ${
+        className={`login-card-scroll relative z-10 w-full max-h-[calc(100dvh-1.5rem)] overflow-y-auto overscroll-contain ${
           needsInitialSetup ? 'max-w-lg' : 'max-w-md'
-        } rounded-3xl p-6 sm:p-8 border border-white/60 shadow-[0_24px_64px_-12px_rgba(15,23,42,0.55)] backdrop-blur-lg space-y-5`}
+        } rounded-3xl p-4 sm:p-8 border border-white/60 shadow-[0_24px_64px_-12px_rgba(15,23,42,0.55)] backdrop-blur-lg space-y-4 sm:space-y-5`}
         style={{
           backdropFilter: 'blur(16px)',
           WebkitBackdropFilter: 'blur(16px)',
