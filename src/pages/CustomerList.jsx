@@ -4,6 +4,7 @@ import {
 } from 'lucide-react';
 import { apiFetch } from '../utils/api.js';
 import { formatINR } from '../utils/finance.js';
+import { calculateAgeFromDob } from '../domain/loanMath.js';
 import { exportToCsv, exportToExcel } from '../utils/exportUtils.js';
 import { cleanMobile, formatAadhaar, formatPan, validateKycFields } from '../utils/validators.js';
 import { computeNextSequenceCode } from '../domain/idGenerator.js';
@@ -20,6 +21,7 @@ const EMPTY_FORM = {
   customerCode: '',
   fullName: '',
   dob: '',
+  bloodRelation: '',
   gender: 'FEMALE',
   mobile: '',
   occupation: '',
@@ -175,6 +177,7 @@ export default function CustomerList({ perms, navContext, onConvertToLoan, onNav
       customerCode: row.customer_code,
       fullName: row.full_name,
       dob: row.dob || '',
+      bloodRelation: row.blood_relation || '',
       gender: row.gender || 'FEMALE',
       mobile: row.mobile,
       occupation: row.occupation || '',
@@ -242,6 +245,7 @@ export default function CustomerList({ perms, navContext, onConvertToLoan, onNav
           customerCode: c.customer_code,
           fullName: c.full_name,
           dob: c.dob || '',
+          bloodRelation: c.blood_relation || '',
           gender: c.gender || 'FEMALE',
           mobile: c.mobile,
           occupation: c.occupation || '',
@@ -290,6 +294,10 @@ export default function CustomerList({ perms, navContext, onConvertToLoan, onNav
   async function handleSubmit(e) {
     e.preventDefault();
     setFormError('');
+    if (form.dob && !calculateAgeFromDob(form.dob)) {
+      setFormError('DOB invalid or in the future. Please select a valid past date.');
+      return;
+    }
     const errs = [
       ...validateKycFields({
         mobile: form.mobile,
@@ -660,10 +668,19 @@ export default function CustomerList({ perms, navContext, onConvertToLoan, onNav
               <label className="block text-xs font-medium text-slate-700 mb-1">Date of Birth</label>
               <input
                 type="date"
+                  max={new Date().toISOString().slice(0, 10)}
                 value={form.dob}
                 onChange={(e) => setForm({ ...form, dob: e.target.value })}
                 className="w-full px-3 py-2 border border-slate-200 rounded-lg font-mono-num"
               />
+                <div className="mt-1 text-xs text-indigo-700">Age: {calculateAgeFromDob(form.dob) ? `${calculateAgeFromDob(form.dob)} years` : (form.dob ? 'Invalid DOB' : 'Select DOB')}</div>
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">Blood Relation</label>
+                <select value={form.bloodRelation} onChange={(e) => setForm({ ...form, bloodRelation: e.target.value })} className="w-full px-3 py-2 border border-slate-200 rounded-lg bg-white">
+                  <option value="">Select relation</option>
+                  {['Father', 'Mother', 'Husband', 'Wife', 'Son', 'Daughter', 'Brother', 'Sister', 'Guardian', 'Other'].map((relation) => <option key={relation} value={relation}>{relation}</option>)}
+                </select>
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1">Gender</label>

@@ -23,6 +23,7 @@ function normalizeLoanApplicationData(src) {
       customerMobile: src.customerMobile || '-',
       customerDob: dob,
       customerAge: src.customerAge || calculateAgeFromDob(dob) || '-',
+      customerBloodRelation: src.customerBloodRelation || '',
       customerGender: src.customerGender || '-',
       customerOccupation: src.customerOccupation || '-',
       customerAadhaar: src.customerAadhaar || '-',
@@ -64,6 +65,7 @@ function normalizeLoanApplicationData(src) {
       installmentAmount: Number(src.installmentAmount || 0),
       processingFee: Number(src.processingFee || 0),
       insuranceFee: Number(src.insuranceFee || 0),
+      extraFee: Number(src.extraFee || src.extraFees || 0),
       savingsPerTerm: Number(src.savingsPerTerm || 0),
       totalInterest: Number(src.totalInterest || 0),
       totalRepayable: Number(src.totalRepayable || 0),
@@ -88,6 +90,7 @@ function normalizeLoanApplicationData(src) {
     customerMobile: src.customer_mobile || '-',
     customerDob: dob,
     customerAge: calculateAgeFromDob(dob) || '-',
+    customerBloodRelation: src.customer_blood_relation || '',
     customerGender: src.customer_gender || '-',
     customerOccupation: src.customer_occupation || '-',
     customerAadhaar: src.customer_aadhaar || '-',
@@ -129,6 +132,7 @@ function normalizeLoanApplicationData(src) {
     installmentAmount: Number(src.installment_amount || 0),
     processingFee: Number(src.processing_fee || 0),
     insuranceFee: Number(src.insurance_fee || 0),
+    extraFee: Number(src.extra_fee || 0),
     savingsPerTerm: Number(src.savings_per_term || 0),
     totalInterest: Number(src.total_interest || 0),
     totalRepayable: Number(src.total_repayable || 0),
@@ -217,7 +221,7 @@ export default function A4LoanApplicationModal({ application, settings, onClose 
     doc.setFontSize(8.8);
     const custLines = [
       `Customer ID: ${data.customerCode}   |   Name: ${data.customerName}`,
-      `Mobile: ${data.customerMobile}   |   Gender: ${data.customerGender}   |   DOB / Age: ${data.customerDob || '-'} (${data.customerAge} yrs)`,
+      `Mobile: ${data.customerMobile}   |   Gender: ${data.customerGender}   |   DOB / Age: ${data.customerDob || '-'} (${data.customerAge} yrs)   |   Blood Relation: ${data.customerBloodRelation || '-'}`,
       `Occupation: ${data.customerOccupation || '-'}   |   KYC Status: ${data.customerKycStatus}`,
       `Aadhaar: ${data.customerAadhaar || '-'}   |   PAN: ${data.customerPan || '-'}`,
       `Address: ${data.customerAddress}`
@@ -260,7 +264,7 @@ export default function A4LoanApplicationModal({ application, settings, onClose 
     if (isGroup) {
       doc.text(`Group: ${data.groupName || '-'} (${data.groupCode || '-'})   |   Batch Voucher: ${data.batchVoucherNo || '-'}   |   GRT: ${data.grtStage || 'GRT 1'}`, left, y);
       y += 4.5;
-      doc.text(`Scheme: ${data.schemeName}   |   Principal: ${pdfCurrency(data.principalAmount)}   |   Fees: ${pdfCurrency(data.processingFee + data.insuranceFee)}   |   Net Disbursed: ${pdfCurrency(data.netDisbursement)}`, left, y);
+      doc.text(`Scheme: ${data.schemeName}   |   Principal: ${pdfCurrency(data.principalAmount)}   |   Fees: ${pdfCurrency(data.processingFee + data.insuranceFee + data.extraFee)}   |   Net Disbursed: ${pdfCurrency(data.netDisbursement)}`, left, y);
       y += 4.5;
       doc.text(`Rate: ${rateDisplay}   |   Tenure: ${data.tenure} (${data.installmentFrequency})   |   EMI: ${pdfCurrency(data.installmentAmount)}   |   First Due: ${data.firstDueDate || '-'}`, left, y);
       y += 7;
@@ -268,7 +272,7 @@ export default function A4LoanApplicationModal({ application, settings, onClose 
       const modeLabel = data.interestBasis === 'MONTHLY' ? 'Monthly Interest Based' : (data.schemeBased ? 'Scheme Based' : 'Direct / Custom');
       doc.text(`Mode: ${modeLabel}   |   Scheme: ${data.schemeName}   |   Location: ${data.locationName}`, left, y);
       y += 4.5;
-      doc.text(`Principal: ${pdfCurrency(data.principalAmount)}   |   Fees (Proc + Ins): ${pdfCurrency(data.processingFee + data.insuranceFee)}   |   Net Disbursed: ${pdfCurrency(data.netDisbursement)}`, left, y);
+      doc.text(`Principal: ${pdfCurrency(data.principalAmount)}   |   Fees (Proc + Ins + Other): ${pdfCurrency(data.processingFee + data.insuranceFee + data.extraFee)}   |   Net Disbursed: ${pdfCurrency(data.netDisbursement)}`, left, y);
       y += 4.5;
       doc.text(`Rate: ${rateDisplay}   |   Tenure: ${data.tenure} (${data.installmentFrequency})   |   EMI: ${pdfCurrency(data.installmentAmount)}   |   First Due: ${data.firstDueDate || '-'}`, left, y);
       y += 7;
@@ -447,6 +451,10 @@ export default function A4LoanApplicationModal({ application, settings, onClose 
                     <div className="font-mono-num text-slate-900">{data.customerDob || '-'} ({data.customerAge} yrs)</div>
                   </div>
                   <div>
+                    <div className="text-[10px] text-slate-500 uppercase">Blood Relation</div>
+                    <div className="text-slate-900">{data.customerBloodRelation || '-'}</div>
+                  </div>
+                  <div>
                     <div className="text-[10px] text-slate-500 uppercase">Gender / Occupation</div>
                     <div className="text-slate-900">{data.customerGender} · {data.customerOccupation || '-'}</div>
                   </div>
@@ -562,7 +570,7 @@ export default function A4LoanApplicationModal({ application, settings, onClose 
                     </div>
                     <div>
                       <div className="text-[10px] text-slate-500">Interest & Fees</div>
-                      <div className="font-mono-num">{rateDisplay} · Fees {formatINR(data.processingFee + data.insuranceFee)}</div>
+                      <div className="font-mono-num">{rateDisplay} · Fees {formatINR(data.processingFee + data.insuranceFee + data.extraFee)}</div>
                     </div>
                     <div>
                       <div className="text-[10px] text-slate-500">Net Disbursement</div>
@@ -611,7 +619,7 @@ export default function A4LoanApplicationModal({ application, settings, onClose 
                     </div>
                     <div>
                       <div className="text-[10px] text-slate-500">Fees & First Due</div>
-                      <div className="font-mono-num">{formatINR(data.processingFee + data.insuranceFee)} · {data.firstDueDate || '-'}</div>
+                      <div className="font-mono-num">{formatINR(data.processingFee + data.insuranceFee + data.extraFee)} · {data.firstDueDate || '-'}</div>
                     </div>
                   </div>
                 </div>

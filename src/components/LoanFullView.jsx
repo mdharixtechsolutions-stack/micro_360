@@ -267,6 +267,7 @@ export default function LoanFullView({
           <div className="font-bold text-slate-900 text-sm">{loan.customer_name}</div>
           <div className="font-mono-num text-slate-600">{loan.customer_code} · {loan.customer_mobile || '-'}</div>
           <div className="text-slate-600">DOB: {loan.customer_dob || '-'} · {loan.customer_gender || '-'}</div>
+          <div className="text-slate-600">Blood Relation: {loan.customer_blood_relation || '-'}</div>
           <div className="font-mono-num text-slate-600">Aadhaar: {loan.customer_aadhaar || '-'} · PAN: {loan.customer_pan || '-'}</div>
           <div className="text-slate-500 pt-1 border-t border-slate-100">{loan.customer_address || '-'}</div>
           {loan.gps_lat != null && loan.gps_lng != null && <a className="inline-flex items-center gap-1 text-xs text-blue-700 hover:underline" target="_blank" rel="noreferrer" href={`https://maps.google.com/?q=${loan.gps_lat},${loan.gps_lng}`}><MapPin className="w-3.5 h-3.5" /> View saved loan location{loan.location_address ? ` · ${loan.location_address}` : ''} <ExternalLink className="w-3 h-3" /></a>}

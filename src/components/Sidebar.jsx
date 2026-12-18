@@ -75,7 +75,8 @@ export const MENU_TREE = [
       { key: 'bank_book', label: 'Bank Book' },
       { key: 'trial_balance', label: 'Trial Balance' },
       { key: 'profit_loss', label: 'Profit and Loss' },
-      { key: 'balance_sheet', label: 'Balance Sheet' }
+      { key: 'balance_sheet', label: 'Balance Sheet' },
+      { key: 'savings_refund', label: 'Saving Refund' }
     ]
   },
   {

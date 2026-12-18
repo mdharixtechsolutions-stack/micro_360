@@ -3,6 +3,7 @@ import {
   ArrowLeft, BookOpen, ArrowRightLeft, Pencil, Printer, ShieldCheck, User, Users, MapPin, Phone, CreditCard, FileText, X, ZoomIn
 } from 'lucide-react';
 import { formatINR } from '../utils/finance.js';
+import { calculateAgeFromDob } from '../domain/loanMath.js';
 import { buildErpHref } from '../utils/urlNav.js';
 import { StatusBadge } from './UiPrimitives.jsx';
 
@@ -207,7 +208,8 @@ export default function CustomerFullView({
             <User className="w-3.5 h-3.5 text-indigo-600" /> Personal &amp; Contact Information
           </h3>
           <div className="grid grid-cols-2 gap-2.5 pt-1">
-            <div><span className="text-slate-400 block">DOB / Gender</span><span className="font-semibold text-slate-900">{profile.dob || '-'} · {profile.gender || '-'}</span></div>
+            <div><span className="text-slate-400 block">DOB / Age</span><span className="font-semibold text-slate-900">{profile.dob || '-'}{calculateAgeFromDob(profile.dob) ? ` · ${calculateAgeFromDob(profile.dob)} yrs` : ''}</span></div>
+            <div><span className="text-slate-400 block">Gender / Blood Relation</span><span className="font-semibold text-slate-900">{profile.gender || '-'} · {profile.blood_relation || '-'}</span></div>
             <div><span className="text-slate-400 block">Occupation</span><span className="font-semibold text-slate-900">{profile.occupation || '-'}</span></div>
             <div><span className="text-slate-400 block">Aadhaar No</span><span className="font-mono-num font-semibold text-slate-900">{profile.aadhaar_no || profile.id_proof_number || '-'}</span></div>
             <div><span className="text-slate-400 block">PAN No</span><span className="font-mono-num font-semibold text-slate-900">{profile.pan_no || '-'}</span></div>

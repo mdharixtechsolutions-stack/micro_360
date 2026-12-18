@@ -20,6 +20,7 @@ import PreClosure from './pages/PreClosure.jsx';
 import PendingListPage from './pages/PendingListPage.jsx';
 import ReportsPage from './pages/ReportsPage.jsx';
 import AccountsPage from './pages/AccountsPage.jsx';
+import SavingRefundPage from './pages/SavingRefundPage.jsx';
 import StaffRolePage from './pages/StaffRolePage.jsx';
 import AttendancePage from './pages/AttendancePage.jsx';
 import SalarySlipPage from './pages/SalarySlipPage.jsx';
@@ -418,7 +419,8 @@ function AppShell() {
       case 'reports':
         return <ReportsPage subView={activeSubTab || (financeType === 'INDIVIDUAL' ? 'individual_loan' : 'demand_vs_collection')} settings={settings} navContext={ctx} syncTick={globalSyncTick} />;
       case 'accounts':
-        return <AccountsPage subView={activeSubTab || 'ledger_create'} perms={currentPerm} settings={settings} navContext={ctx} user={user} activeBranchId={activeBranchId} syncTick={globalSyncTick} />;
+        if (activeSubTab === 'savings_refund') return <SavingRefundPage perms={currentPerm} onDataChanged={(detail) => notifyDataChanged(detail || { type: 'SAVINGS_REFUNDED' })} />;
+        return <AccountsPage subView={activeSubTab || 'ledger_create'} perms={currentPerm} settings={settings} navContext={ctx} user={user} activeBranchId={activeBranchId} syncTick={globalSyncTick} onDataChanged={(detail) => notifyDataChanged(detail || { type: 'ACCOUNTING_CHANGED' })} />;
       case 'staff_role':
         if (activeSubTab === 'attendance') {
           return <AttendancePage perms={currentPerm} activeBranchId={activeBranchId} refreshSignal={attendanceRefreshTick} />;

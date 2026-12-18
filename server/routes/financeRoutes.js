@@ -30,21 +30,25 @@ function getLoanPenaltyDue(loanId, penaltyAmount, asOfDate) {
 // ============================================================================
 function disburseLoanVoucher(tx, loan, customerName, staffId) {
   const payLedger = getPaymentLedgerCode(loan.disbursement_mode || 'CASH');
-  const netDisb = round2(Number(loan.net_disbursement || 0) > 0 ? Number(loan.net_disbursement) : Number(loan.principal_amount || 0));
+  const configuredNetDisbursement = loan.net_disbursement !== null && loan.net_disbursement !== undefined && loan.net_disbursement !== ''
+    ? Number(loan.net_disbursement)
+    : Number(loan.principal_amount || 0);
+  const netDisb = round2(Math.max(0, configuredNetDisbursement));
   const procFee = round2(Math.max(0, Number(loan.processing_fee || 0)));
   const insFee = round2(Math.max(0, Number(loan.insurance_fee || 0)));
+  const extraFee = round2(Math.max(0, Number(loan.extra_fee || 0)));
   const totalDeducted = round2(Math.max(0, Number(loan.principal_amount || 0) - netDisb));
-  const extraDiff = round2(Math.max(0, totalDeducted - procFee - insFee));
+  const isPreInterest = String(loan.interest_method || '').toUpperCase() === 'PRE';
+  const upfrontInterest = isPreInterest ? round2(Math.max(0, totalDeducted - procFee - insFee - extraFee)) : 0;
+  const processingAndDocCredit = round2(Math.max(0, totalDeducted - insFee - upfrontInterest));
 
   const lines = [
     { ledgerCode: '1201', debit: round2(loan.principal_amount), credit: 0 },
     { ledgerCode: payLedger, debit: 0, credit: netDisb }
   ];
-  const isPreInterest = String(loan.interest_method || '').toUpperCase() === 'PRE';
-  const totalProcAndDoc = isPreInterest ? procFee : round2(procFee + extraDiff);
-  if (totalProcAndDoc > 0) lines.push({ ledgerCode: '4002', debit: 0, credit: totalProcAndDoc });
+  if (processingAndDocCredit > 0) lines.push({ ledgerCode: '4002', debit: 0, credit: processingAndDocCredit });
   if (insFee > 0) lines.push({ ledgerCode: '4005', debit: 0, credit: insFee });
-  if (isPreInterest && extraDiff > 0) lines.push({ ledgerCode: '4001', debit: 0, credit: extraDiff });
+  if (upfrontInterest > 0) lines.push({ ledgerCode: '4001', debit: 0, credit: upfrontInterest });
 
   postJournalVoucher(tx, {
     voucherNo: `JV-DIS-${loan.loan_no}`,
@@ -539,7 +543,7 @@ router.get('/loans', requireAuth, (req, res) => {
   });
   let sql = `
     SELECT l.*, c.full_name AS customer_name, c.mobile AS customer_mobile, c.customer_code,
-           c.dob AS customer_dob, c.gender AS customer_gender, c.occupation AS customer_occupation,
+           c.dob AS customer_dob, c.blood_relation AS customer_blood_relation, c.gender AS customer_gender, c.occupation AS customer_occupation,
            c.aadhaar_no AS customer_aadhaar, c.pan_no AS customer_pan, c.kyc_status AS customer_kyc_status,
            c.photo_data AS customer_photo_data, c.kyc_doc_data AS customer_kyc_doc_data,
            c.thumb_data AS profile_thumb_data, c.signature_data AS profile_signature_data, c.nominee_signature_data AS profile_nominee_signature_data,
@@ -1006,6 +1010,13 @@ function createCustomerInsideTx(tx, newCust, loanType, branchId, locationId, gro
   if (!newCust?.fullName || !newCust?.mobile || !newCust?.address) {
     throw new Error('New customer name, mobile, and address are required');
   }
+  if (newCust.dob) {
+    const dob = String(newCust.dob).trim();
+    const parsed = /^\d{4}-\d{2}-\d{2}$/.test(dob) ? new Date(`${dob}T00:00:00.000Z`) : null;
+    if (!parsed || Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== dob || dob > new Date().toISOString().slice(0, 10)) {
+      throw new Error('Date of birth must be a valid date and cannot be in the future');
+    }
+  }
   assertValidKycFields({
     mobile: newCust.mobile,
     mobileRequired: true,
@@ -1044,8 +1055,8 @@ function createCustomerInsideTx(tx, newCust, loanType, branchId, locationId, gro
       (customer_code, loan_type, branch_id, location_id, group_id, full_name, mobile, address, dob, gender, occupation,
        aadhaar_no, pan_no, id_proof_type, id_proof_number, photo_data, kyc_doc_data, thumb_data, signature_data, kyc_status,
        nominee_name, nominee_relation, nominee_age, nominee_dob, nominee_mobile, nominee_id_ref, nominee_address, nominee_photo_data, nominee_signature_data,
-       guarantor_name, guarantor_mobile, gps_lat, gps_lng, location_address, gps_captured_at, status)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ACTIVE')
+       guarantor_name, guarantor_mobile, blood_relation, gps_lat, gps_lng, location_address, gps_captured_at, status)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ACTIVE')
   `).run(
     code, loanType, branchId ? Number(branchId) : null, locationId ? Number(locationId) : null, groupId ? Number(groupId) : null,
     newCust.fullName.trim(), newCust.mobile.trim(), newCust.address.trim(),
@@ -1056,7 +1067,7 @@ function createCustomerInsideTx(tx, newCust, loanType, branchId, locationId, gro
     newCust.nomineeName || '', newCust.nomineeRelation || '', newCust.nomineeAge || '', newCust.nomineeDob || '',
     newCust.nomineeMobile || '', newCust.nomineeIdRef || '', newCust.nomineeAddress || '',
     newCust.nomineePhotoData || '', newCust.nomineeSignatureData || '',
-    newCust.guarantorName || '', newCust.guarantorMobile || '',
+    newCust.guarantorName || '', newCust.guarantorMobile || '', newCust.bloodRelation || '',
     newCust.gpsLat !== null && newCust.gpsLat !== '' && newCust.gpsLat !== undefined ? Number(newCust.gpsLat) : null,
     newCust.gpsLng !== null && newCust.gpsLng !== '' && newCust.gpsLng !== undefined ? Number(newCust.gpsLng) : null,
     newCust.locationAddress || '', newCust.gpsCapturedAt || ''
@@ -1101,7 +1112,7 @@ router.post('/loans/group', requireAuth, requirePerm('entry', 'create'), (req, r
       groupId, schemeId, staffId = null, loanDate, firstDueDate = '',
       voucherNo: clientVoucherNo = '',
       interestType, interestMethod, interestRate, tenure,
-      installmentFrequency, processingFees, insuranceFees, savingsEnabled, savingsAmount,
+      installmentFrequency, processingFees, insuranceFees, extraFees = null, savingsEnabled, savingsAmount,
       approvalStatus: rawApprovalStatus = 'PENDING', disbursementMode = 'CASH',
       disbursementDate, disbursementRef = '', members = [],
       customerSignatureData = '', customerThumbData = '', nomineeSignatureData = '',
@@ -1198,6 +1209,7 @@ router.post('/loans/group', requireAuth, requirePerm('entry', 'create'), (req, r
           firstDueDate,
           processingFees: Number(processingFees ?? scheme.processing_fees ?? 0),
           insuranceFees: Number(insuranceFees ?? scheme.insurance_fees ?? 0),
+          extraFees: Number(extraFees ?? scheme.extra_fees ?? 0),
           savingsEnabled: savingsEnabled !== undefined ? Boolean(savingsEnabled) : Boolean(scheme.savings_enabled),
           savingsAmount: Number(savingsAmount ?? scheme.savings_amount ?? 0)
         });
@@ -1233,6 +1245,7 @@ router.post('/loans/group', requireAuth, requirePerm('entry', 'create'), (req, r
         tx.prepare('UPDATE loans SET penalty_amount = ? WHERE id = ?').run(
           Math.max(0, Number(scheme.penalty_amount || 0)), lRes.lastInsertRowid
         );
+        tx.prepare('UPDATE loans SET extra_fee = ? WHERE id = ?').run(calc.extraFees, lRes.lastInsertRowid);
         tx.prepare('UPDATE loans SET location_address = ? WHERE id = ?').run(String(locationAddress || ''), lRes.lastInsertRowid);
         const loanId = lRes.lastInsertRowid;
 
@@ -1284,7 +1297,7 @@ router.post('/loans/individual', requireAuth, requirePerm('entry', 'create'), (r
       interestType = 'FLAT', interestMethod = 'POST', interestRate = 18,
       interestBasis = 'ANNUAL', monthlyInterestRate = null, monthlyStyle = 'MONTHLY_FLAT',
       tenure = 12, installmentFrequency = 'WEEKLY',
-      processingFees = 0, insuranceFees = 0, savingsEnabled = false, savingsAmount = 0,
+      processingFees = null, insuranceFees = null, extraFees = null, savingsEnabled = false, savingsAmount = 0,
       penaltyAmount = null,
       approvalStatus: rawApprovalStatus = 'PENDING', disbursementMode = 'CASH', disbursementDate, disbursementRef = '',
       customerSignatureData = '', customerThumbData = '', nomineeSignatureData = '',
@@ -1350,6 +1363,7 @@ router.post('/loans/individual', requireAuth, requirePerm('entry', 'create'), (r
       const resolvedFreq = basis === 'MONTHLY' ? 'MONTHLY' : (installmentFrequency || scheme?.installment_frequency || 'WEEKLY');
       const resolvedProc = Number(processingFees ?? scheme?.processing_fees ?? 0);
       const resolvedIns = Number(insuranceFees ?? scheme?.insurance_fees ?? 0);
+      const resolvedExtra = Number(extraFees ?? scheme?.extra_fees ?? 0);
       const resolvedSavOn = savingsEnabled !== undefined ? Boolean(savingsEnabled) : Boolean(scheme?.savings_enabled);
       const resolvedSavAmt = Number(savingsAmount ?? scheme?.savings_amount ?? 0);
 
@@ -1367,6 +1381,7 @@ router.post('/loans/individual', requireAuth, requirePerm('entry', 'create'), (r
         firstDueDate,
         processingFees: resolvedProc,
         insuranceFees: resolvedIns,
+        extraFees: resolvedExtra,
         savingsEnabled: resolvedSavOn,
         savingsAmount: resolvedSavAmt
       });
@@ -1416,6 +1431,7 @@ router.post('/loans/individual', requireAuth, requirePerm('entry', 'create'), (r
       tx.prepare('UPDATE loans SET penalty_amount = ? WHERE id = ?').run(
         Math.max(0, Number(penaltyAmount ?? scheme?.penalty_amount ?? 0)), loanId
       );
+      tx.prepare('UPDATE loans SET extra_fee = ? WHERE id = ?').run(calc.extraFees, loanId);
       tx.prepare('UPDATE loans SET location_address = ? WHERE id = ?').run(String(locationAddress || ''), loanId);
       const insInst = tx.prepare(`
         INSERT INTO loan_installments (loan_id, installment_no, due_date, principal_due, interest_due, savings_due, total_due)
@@ -2516,7 +2532,8 @@ router.get('/pending', requireAuth, requirePerm('pending_list', 'view'), (req, r
            c.full_name AS customer_name, c.mobile AS customer_mobile, c.customer_code,
            b.branch_name, g.group_name,
            ROUND(li.total_due - li.paid_amount, 2) AS pending_amount,
-           CAST(julianday(?) - julianday(li.due_date) AS INTEGER) AS days_past_due
+           li.due_date AS pending_since,
+           CAST(MAX(0, julianday(?) - julianday(li.due_date)) AS INTEGER) AS days_past_due
     FROM loan_installments li
     JOIN loans l ON l.id = li.loan_id
     JOIN customers c ON c.id = l.customer_id
@@ -3178,6 +3195,15 @@ function computeSystemCashBalance(branchId = '') {
 
 router.get('/accounts/overview', requireAuth, requirePerm('accounts', 'view'), (req, res) => {
   const { from = '', to = '', branchId = '' } = req.query;
+  const interestBranchClause = branchId && String(branchId).toLowerCase() !== 'all' ? ' AND l.branch_id = ?' : '';
+  const interestParams = [new Date().toISOString().slice(0, 10)];
+  if (interestBranchClause) interestParams.push(Number(branchId));
+  const accruedInterest = round2(Number(db.prepare(`
+    SELECT COALESCE(SUM(MAX(0, li.interest_due - li.paid_interest)), 0) AS amount
+    FROM loan_installments li
+    JOIN loans l ON l.id = li.loan_id
+    WHERE li.due_date <= ? AND l.approval_status = 'APPROVED' AND l.disbursement_status = 'DISBURSED' ${interestBranchClause}
+  `).get(...interestParams)?.amount || 0));
   const dbkScope = buildScopeFilter(req.user, {
     branchCol: 'dbk.branch_id',
     ownerCols: ['dbk.created_by'],
@@ -3207,6 +3233,8 @@ router.get('/accounts/overview', requireAuth, requirePerm('accounts', 'view'), (
     GROUP BY al.ledger_code
     ORDER BY al.ledger_code ASC
   `).all().map((l) => {
+    if (l.ledger_code === '1202') l.total_debit = round2(Number(l.total_debit || 0) + accruedInterest);
+    if (l.ledger_code === '4001') l.total_credit = round2(Number(l.total_credit || 0) + accruedInterest);
     const closing = isDebitGroup(l.account_group)
       ? round2(l.opening_balance + l.total_debit - l.total_credit)
       : round2(l.opening_balance + l.total_credit - l.total_debit);
@@ -3214,7 +3242,10 @@ router.get('/accounts/overview', requireAuth, requirePerm('accounts', 'view'), (
   });
 
   let dbSql = `
-    SELECT dbk.*, b.branch_name
+    SELECT dbk.*, b.branch_name,
+      COALESCE((SELECT SUM(j1.debit_amount) FROM journal_lines j1 WHERE j1.day_book_id = dbk.id AND j1.ledger_code = '1201'), 0) AS sanctioned_amount,
+      COALESCE((SELECT SUM(j2.credit_amount) FROM journal_lines j2 WHERE j2.day_book_id = dbk.id AND j2.ledger_code IN ('1001', '1002', '1003')), 0) AS net_cash_out,
+      COALESCE((SELECT SUM(j3.credit_amount) FROM journal_lines j3 WHERE j3.day_book_id = dbk.id AND j3.ledger_code IN ('4002', '4005')), 0) AS scheme_deduction_amount
     FROM day_book dbk
     LEFT JOIN branches b ON b.id = dbk.branch_id
     WHERE 1=1 ${dbkScope.sql}
@@ -3225,7 +3256,10 @@ router.get('/accounts/overview', requireAuth, requirePerm('accounts', 'view'), (
   const dayBook = db.prepare(dbSql).all(...dbParams);
 
   const journalLines = db.prepare(`
-    SELECT jl.*, al.ledger_name, al.account_group, dbk.entry_date, dbk.voucher_no, dbk.narration, dbk.source_type, dbk.branch_id
+    SELECT jl.*, al.ledger_name, al.account_group, dbk.entry_date, dbk.voucher_no, dbk.narration, dbk.source_type, dbk.branch_id,
+      COALESCE((SELECT SUM(j1.debit_amount) FROM journal_lines j1 WHERE j1.day_book_id = dbk.id AND j1.ledger_code = '1201'), 0) AS sanctioned_amount,
+      COALESCE((SELECT SUM(j2.credit_amount) FROM journal_lines j2 WHERE j2.day_book_id = dbk.id AND j2.ledger_code IN ('1001', '1002', '1003')), 0) AS net_cash_out,
+      COALESCE((SELECT SUM(j3.credit_amount) FROM journal_lines j3 WHERE j3.day_book_id = dbk.id AND j3.ledger_code IN ('4002', '4005')), 0) AS scheme_deduction_amount
     FROM journal_lines jl
     JOIN day_book dbk ON dbk.id = jl.day_book_id
     JOIN accounting_ledgers al ON al.ledger_code = jl.ledger_code
@@ -3272,6 +3306,14 @@ router.get('/accounts/overview', requireAuth, requirePerm('accounts', 'view'), (
   const assetRows = ledgers.filter((l) => l.account_group === 'ASSET' || l.account_group === 'BANK_ACCOUNT');
   const liabilityRows = ledgers.filter((l) => l.account_group === 'LIABILITY');
   const equityRows = ledgers.filter((l) => l.account_group === 'EQUITY' || l.account_group === 'CAPITAL_ACCOUNT');
+  const trialBalanceDebit = round2(trialBalance.reduce((sum, row) => sum + Number(row.debit_balance || 0), 0));
+  const trialBalanceCredit = round2(trialBalance.reduce((sum, row) => sum + Number(row.credit_balance || 0), 0));
+  const totalAssets = round2(assetRows.reduce((s, r) => s + r.closing_balance, 0));
+  const totalLiabilitiesAndEquity = round2(
+    liabilityRows.reduce((s, r) => s + r.closing_balance, 0) +
+    equityRows.reduce((s, r) => s + r.closing_balance, 0) +
+    netProfit
+  );
 
   res.json({
     cashBank,
@@ -3285,18 +3327,24 @@ router.get('/accounts/overview', requireAuth, requirePerm('accounts', 'view'), (
     cashBook,
     bankBook,
     trialBalance,
+    accountingChecks: {
+      trialBalanceDebit,
+      trialBalanceCredit,
+      trialBalanceDifference: round2(trialBalanceDebit - trialBalanceCredit),
+      trialBalanceBalanced: Math.abs(trialBalanceDebit - trialBalanceCredit) < 0.01,
+      totalAssets,
+      totalLiabilitiesAndEquity,
+      balanceSheetDifference: round2(totalAssets - totalLiabilitiesAndEquity),
+      balanceSheetBalanced: Math.abs(totalAssets - totalLiabilitiesAndEquity) < 0.01
+    },
     profitLoss: { incomeRows, expenseRows, totalIncome, totalExpense, netProfit },
     balanceSheet: {
       assetRows,
       liabilityRows,
       equityRows,
       netProfit,
-      totalAssets: round2(assetRows.reduce((s, r) => s + r.closing_balance, 0)),
-      totalLiabilitiesAndEquity: round2(
-        liabilityRows.reduce((s, r) => s + r.closing_balance, 0) +
-        equityRows.reduce((s, r) => s + r.closing_balance, 0) +
-        netProfit
-      )
+      totalAssets,
+      totalLiabilitiesAndEquity
     }
   });
 });
@@ -3349,6 +3397,91 @@ router.get('/accounts/vouchers/next-id', requireAuth, (_req, res) => {
   res.json({ voucherNo: generatePrefixedCode(db, 'voucher', 'vouchers', 'voucher_no') });
 });
 
+router.get('/accounts/savings/members', requireAuth, requirePerm('accounts', 'view'), (req, res) => {
+  const q = String(req.query.q || '').trim();
+  const scope = buildScopeFilter(req.user, {
+    branchCol: 'c.branch_id',
+    ownerCols: ['l.staff_id', 'l.created_by'],
+    requestedBranchId: req.query.branchId || ''
+  });
+  let sql = `
+    SELECT c.id AS customer_id, c.customer_code, c.full_name AS customer_name, c.mobile,
+           c.branch_id, b.branch_name, c.group_id, g.group_name,
+           ROUND(MAX(0,
+             COALESCE((SELECT SUM(col.savings_amount) FROM collections col JOIN loans sl ON sl.id = col.loan_id
+               WHERE sl.customer_id = c.id AND col.approval_status = 'APPROVED'), 0)
+             - COALESCE((SELECT SUM(sr.amount) FROM savings_refunds sr WHERE sr.customer_id = c.id), 0)
+           ), 2) AS savings_balance
+    FROM customers c
+    JOIN loans l ON l.customer_id = c.id
+    LEFT JOIN branches b ON b.id = c.branch_id
+    LEFT JOIN groups_master g ON g.id = c.group_id
+    WHERE 1=1 ${scope.sql}
+  `;
+  const params = [...scope.params];
+  if (q) {
+    sql += ' AND (c.full_name LIKE ? OR c.customer_code LIKE ? OR c.mobile LIKE ?)';
+    params.push(`%${q}%`, `%${q}%`, `%${q}%`);
+  }
+  sql += ' GROUP BY c.id HAVING savings_balance > 0 ORDER BY c.full_name ASC LIMIT 150';
+  res.json(db.prepare(sql).all(...params));
+});
+
+router.post('/accounts/savings/refunds', requireAuth, requirePerm('accounts', 'create'), (req, res) => {
+  try {
+    const { customerId, amount, paymentMode = 'CASH', entryDate, remarks = '' } = req.body || {};
+    const refundAmount = round2(Number(amount || 0));
+    const mode = String(paymentMode || 'CASH').toUpperCase();
+    if (!Number(customerId) || refundAmount <= 0 || !['CASH', 'BANK', 'UPI'].includes(mode)) {
+      return res.status(400).json({ error: 'Select a member, positive refund amount, and valid payout mode.' });
+    }
+    const result = runInTransaction((tx) => {
+      const customer = tx.prepare('SELECT * FROM customers WHERE id = ?').get(Number(customerId));
+      if (!customer) throw new Error('Customer not found.');
+      const deposits = tx.prepare(`
+        SELECT COALESCE(SUM(col.savings_amount), 0) AS amount
+        FROM collections col JOIN loans l ON l.id = col.loan_id
+        WHERE l.customer_id = ? AND col.approval_status = 'APPROVED'
+      `).get(customer.id);
+      const refunds = tx.prepare('SELECT COALESCE(SUM(amount), 0) AS amount FROM savings_refunds WHERE customer_id = ?').get(customer.id);
+      const available = round2(Math.max(0, Number(deposits.amount || 0) - Number(refunds.amount || 0)));
+      if (refundAmount > available + 0.009) throw new Error(`Refund exceeds available member savings (₹${available.toFixed(2)}).`);
+
+      const maxId = Number(tx.prepare('SELECT COALESCE(MAX(id), 0) AS max_id FROM savings_refunds').get().max_id || 0);
+      const receiptNo = `SR-${String(maxId + 1).padStart(7, '0')}`;
+      const payLedger = mode === 'CASH' ? '1001' : '1002';
+      const date = /^\d{4}-\d{2}-\d{2}$/.test(String(entryDate || '')) ? entryDate : new Date().toISOString().slice(0, 10);
+      const ins = tx.prepare(`
+        INSERT INTO savings_refunds (receipt_no, customer_id, group_id, branch_id, entry_date, amount, payment_mode, payment_ledger_code, remarks, created_by)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(receiptNo, customer.id, customer.group_id || null, customer.branch_id || null, date, refundAmount, mode, payLedger, String(remarks || '').trim(), req.user.id);
+      postJournalVoucher(tx, {
+        voucherNo: receiptNo,
+        entryDate: date,
+        branchId: customer.branch_id,
+        sourceType: 'SAVINGS_REFUND',
+        sourceId: ins.lastInsertRowid,
+        narration: `Member savings refund ${receiptNo} to ${customer.full_name}`,
+        createdBy: req.user.id,
+        lines: [
+          { ledgerCode: '2101', debit: refundAmount, credit: 0 },
+          { ledgerCode: payLedger, debit: 0, credit: refundAmount }
+        ]
+      });
+      logAudit(tx, {
+        actorId: req.user.id, actorName: req.user.full_name, actorRole: req.user.role_code,
+        branchId: customer.branch_id, moduleKey: 'accounts', actionType: 'CREATE',
+        entityType: 'SAVINGS_REFUND', entityId: receiptNo,
+        summary: `Refunded ₹${refundAmount.toFixed(2)} member savings to ${customer.full_name}`
+      });
+      return { ...tx.prepare('SELECT * FROM savings_refunds WHERE id = ?').get(ins.lastInsertRowid), customer_name: customer.full_name, customer_code: customer.customer_code, savings_balance_after: round2(available - refundAmount) };
+    });
+    res.status(201).json(result);
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
 router.post('/accounts/vouchers', requireAuth, requirePerm('accounts', 'create'), (req, res) => {
   try {
     const {
@@ -3359,6 +3492,29 @@ router.post('/accounts/vouchers', requireAuth, requirePerm('accounts', 'create')
 
     if (!debitLedgerCode || !creditLedgerCode || debitLedgerCode === creditLedgerCode || Number(amount) <= 0 || !narration) {
       return res.status(400).json({ error: 'Distinct Debit & Credit ledgers, positive amount, and narration are required' });
+    }
+
+    const normalizedType = String(voucherType || 'JOURNAL').toUpperCase();
+    if (!['PAYMENT', 'RECEIPT', 'CONTRA', 'JOURNAL'].includes(normalizedType)) {
+      return res.status(400).json({ error: 'Unsupported voucher type.' });
+    }
+    let postedDebitCode = String(debitLedgerCode);
+    let postedCreditCode = String(creditLedgerCode);
+    const isCashBank = (code) => {
+      if (['1001', '1002', '1003'].includes(String(code))) return true;
+      const ledger = db.prepare('SELECT account_group FROM accounting_ledgers WHERE ledger_code = ?').get(code);
+      return ledger?.account_group === 'BANK_ACCOUNT';
+    };
+    const debitIsCashBank = isCashBank(postedDebitCode);
+    const creditIsCashBank = isCashBank(postedCreditCode);
+    if (normalizedType === 'RECEIPT') {
+      if (!debitIsCashBank && creditIsCashBank) [postedDebitCode, postedCreditCode] = [postedCreditCode, postedDebitCode];
+      else if (!debitIsCashBank || creditIsCashBank) return res.status(400).json({ error: 'Receipt must debit Cash/Bank and credit the selected income, capital, or party ledger.' });
+    } else if (normalizedType === 'PAYMENT') {
+      if (debitIsCashBank && !creditIsCashBank) [postedDebitCode, postedCreditCode] = [postedCreditCode, postedDebitCode];
+      else if (debitIsCashBank || !creditIsCashBank) return res.status(400).json({ error: 'Payment must debit the expense/payable ledger and credit Cash/Bank.' });
+    } else if (normalizedType === 'CONTRA' && (!debitIsCashBank || !creditIsCashBank)) {
+      return res.status(400).json({ error: 'Contra vouchers must use Cash/Bank ledgers on both sides.' });
     }
 
     const vDate = voucherDate || new Date().toISOString().slice(0, 10);
@@ -3372,19 +3528,19 @@ router.post('/accounts/vouchers', requireAuth, requirePerm('accounts', 'create')
       const ins = tx.prepare(`
         INSERT INTO vouchers (voucher_no, voucher_type, voucher_date, branch_id, debit_ledger_code, credit_ledger_code, amount, narration, created_by)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-      `).run(voucherNo, voucherType, vDate, branchId ? Number(branchId) : null, debitLedgerCode, creditLedgerCode, amt, narration.trim(), req.user.id);
+      `).run(voucherNo, normalizedType, vDate, branchId ? Number(branchId) : null, postedDebitCode, postedCreditCode, amt, narration.trim(), req.user.id);
 
       postJournalVoucher(tx, {
         voucherNo,
         entryDate: vDate,
         branchId,
-        sourceType: `VOUCHER_${voucherType}`,
+        sourceType: `VOUCHER_${normalizedType}`,
         sourceId: ins.lastInsertRowid,
         narration: `[${voucherType}] ${narration.trim()}`,
         createdBy: req.user.id,
         lines: [
-          { ledgerCode: debitLedgerCode, debit: amt, credit: 0 },
-          { ledgerCode: creditLedgerCode, debit: 0, credit: amt }
+          { ledgerCode: postedDebitCode, debit: amt, credit: 0 },
+          { ledgerCode: postedCreditCode, debit: 0, credit: amt }
         ]
       });
 

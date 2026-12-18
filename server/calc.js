@@ -53,6 +53,7 @@ export function calculateLoanSchedule({
   firstDueDate = '',
   processingFees = 0,
   insuranceFees = 0,
+  extraFees = 0,
   savingsEnabled = false,
   savingsAmount = 0
 }) {
@@ -73,6 +74,7 @@ export function calculateLoanSchedule({
     : annualRate / periodsPerYear;
   const procFee = round2(processingFees);
   const insFee = round2(insuranceFees);
+  const otherFee = round2(extraFees);
   const savPerTerm = savingsEnabled ? round2(savingsAmount) : 0;
   const iType = basis === 'MONTHLY'
     ? (mStyle === 'AMORTIZED_FLAT' ? 'FLAT' : 'INTEREST_ONLY')
@@ -201,7 +203,7 @@ export function calculateLoanSchedule({
   const totalSavings = round2(savPerTerm * n);
   const upfrontInterest = iMethod === 'PRE' ? totalInterest : 0;
   const scheduleInterest = iMethod === 'PRE' ? 0 : totalInterest;
-  const netDisbursement = round2(Math.max(0, P - procFee - insFee - upfrontInterest));
+  const netDisbursement = round2(Math.max(0, P - procFee - insFee - otherFee - upfrontInterest));
   const totalRepayable = round2(P + scheduleInterest + totalSavings);
   const installmentAmount = schedule[0]?.totalEmi || 0;
   const monthlyInterestAmount = basis === 'MONTHLY'
@@ -212,6 +214,7 @@ export function calculateLoanSchedule({
     principal: P,
     processingFees: procFee,
     insuranceFees: insFee,
+    extraFees: otherFee,
     upfrontInterest,
     totalInterest: scheduleInterest,
     computedTotalInterest: totalInterest,

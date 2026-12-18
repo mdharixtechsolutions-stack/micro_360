@@ -97,6 +97,11 @@
   margin: 10mm;
 }
 
+@page wide {
+  size: A4 landscape;
+  margin: 8mm;
+}
+
 @media print {
   html,
   body,
@@ -157,6 +162,15 @@
     box-sizing: border-box !important;
     overflow: visible !important;
     page-break-inside: auto;
+  }
+  .a4-print-sheet,
+  .a4-print-sheet * {
+    overflow-wrap: anywhere;
+  }
+  .a4-landscape {
+    page: wide;
+    width: 281mm !important;
+    max-width: 281mm !important;
   }
   .a4-print-sheet table {
     width: 100% !important;

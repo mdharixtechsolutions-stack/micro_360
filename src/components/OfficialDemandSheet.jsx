@@ -87,7 +87,7 @@ export function OfficialDemandSheetDocument({
         return (
           <div
             key={`official-demand-${grp.group_id ?? grp.group_code ?? gIdx}`}
-            className={`a4-print-sheet a4-demand-page bg-white border border-slate-400 shadow-sm w-full ${isLandscape ? 'max-w-[297mm]' : 'max-w-[210mm]'} mx-auto p-4 sm:p-5 text-slate-900 text-[11px] space-y-3`}
+            className={`a4-print-sheet ${isLandscape ? 'a4-landscape' : ''} a4-demand-page bg-white border border-slate-400 shadow-sm w-full ${isLandscape ? 'max-w-[297mm]' : 'max-w-[210mm]'} mx-auto p-4 sm:p-5 text-slate-900 text-[11px] space-y-3`}
           >
             {/* 1. TOP COMPANY & BRANCH HEADER */}
             <div className="border-b-2 border-slate-900 pb-3 flex items-start justify-between gap-4">

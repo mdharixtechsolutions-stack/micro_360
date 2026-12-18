@@ -1,8 +1,16 @@
-// Keep the login token for this tab so a page reload can restore the session.
+// Share the login token across tabs and reloads.
 const AUTH_TOKEN_KEY = 'micro360_auth_token';
 let authToken = (() => {
   try {
-    return typeof window !== 'undefined' ? window.sessionStorage.getItem(AUTH_TOKEN_KEY) : null;
+    if (typeof window === 'undefined') return null;
+    const stored = window.localStorage.getItem(AUTH_TOKEN_KEY);
+    if (stored) return stored;
+    const legacy = window.sessionStorage.getItem(AUTH_TOKEN_KEY);
+    if (legacy) {
+      window.localStorage.setItem(AUTH_TOKEN_KEY, legacy);
+      window.sessionStorage.removeItem(AUTH_TOKEN_KEY);
+    }
+    return legacy;
   } catch (_) {
     return null;
   }
@@ -19,8 +27,9 @@ export function setAuthToken(token) {
   authToken = token || null;
   try {
     if (typeof window !== 'undefined') {
-      if (authToken) window.sessionStorage.setItem(AUTH_TOKEN_KEY, authToken);
-      else window.sessionStorage.removeItem(AUTH_TOKEN_KEY);
+      if (authToken) window.localStorage.setItem(AUTH_TOKEN_KEY, authToken);
+      else window.localStorage.removeItem(AUTH_TOKEN_KEY);
+      window.sessionStorage.removeItem(AUTH_TOKEN_KEY);
     }
   } catch (_) {
     // Keep the in-memory session usable if browser storage is unavailable.
