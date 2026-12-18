@@ -1,0 +1,6 @@
+{
+  "name": "Micro360 Microfinance ERP",
+  "description": "Multi-branch Microfinance ERP supporting Group Loans (JLG/SHG) and Individual Loans with EMI billing, double-entry accounting, RBAC, and Flutter mobile companion.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
