@@ -7,6 +7,7 @@ import { formatINR, round2 } from '../utils/finance.js';
 import { computeNextSequenceCode } from '../domain/idGenerator.js';
 import { getFinanceType } from '../domain/settingsConfig.js';
 import { exportToExcel } from '../utils/exportUtils.js';
+import { printElement } from '../utils/printUtils.js';
 import { AlertBanner, ConfirmDialog, Modal, RowActionMenu, StatusBadge } from '../components/UiPrimitives.jsx';
 
 const ACCOUNT_GROUPS = [
@@ -430,7 +431,7 @@ export default function AccountsPage({ subView = 'ledger_create', perms, setting
       : chronologicalAll;
 
     return (
-      <div className="bg-white border border-slate-200 rounded-xl shadow-xs overflow-hidden">
+    <div className="bg-white border border-slate-200 rounded-xl shadow-xs overflow-hidden accounts-book-print">
         <div className="px-4 py-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between text-xs">
           <span className="font-semibold text-slate-700">{chronological.length} posted entries</span>
           <span className="font-mono-num font-bold text-indigo-700">Closing Balance: {formatINR(running)}</span>
@@ -568,7 +569,7 @@ export default function AccountsPage({ subView = 'ledger_create', perms, setting
           )}
           <button
             type="button"
-            onClick={() => window.print()}
+            onClick={() => printElement(subView === 'bank_book' ? '.accounts-book-print' : `.accounts-print-${subView}`, { title })}
             className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50"
           >
             <Printer className="w-3.5 h-3.5" /> Print
@@ -594,7 +595,7 @@ export default function AccountsPage({ subView = 'ledger_create', perms, setting
       </div>
 
       {subView === 'ledger_create' && (
-        <div className="bg-white border border-slate-200 rounded-xl shadow-xs overflow-hidden">
+        <div className="bg-white border border-slate-200 rounded-xl shadow-xs overflow-hidden accounts-print-ledger_create">
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead className="bg-slate-50 border-b border-slate-200 text-[11px] text-slate-500 uppercase">
@@ -635,7 +636,7 @@ export default function AccountsPage({ subView = 'ledger_create', perms, setting
       )}
 
       {subView === 'voucher' && (
-        <div className="bg-white border border-slate-200 rounded-xl shadow-xs overflow-hidden">
+        <div className="bg-white border border-slate-200 rounded-xl shadow-xs overflow-hidden accounts-print-voucher">
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead className="bg-slate-50 border-b border-slate-200 text-[11px] text-slate-500 uppercase">
@@ -672,7 +673,7 @@ export default function AccountsPage({ subView = 'ledger_create', perms, setting
       )}
 
       {subView === 'day_book' && (
-        <div className="bg-white border border-slate-200 rounded-xl shadow-xs overflow-hidden">
+        <div className="bg-white border border-slate-200 rounded-xl shadow-xs overflow-hidden accounts-print-day_book">
           <div className="p-3.5 border-b border-slate-100 flex flex-wrap items-center gap-3 no-print">
             <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} className="px-2.5 py-1.5 text-xs border border-slate-200 rounded-lg font-mono-num" />
             <span className="text-xs text-slate-400">to</span>
@@ -798,7 +799,7 @@ export default function AccountsPage({ subView = 'ledger_create', perms, setting
       )}
 
       {subView === 'cash_book' && (
-        <div className="space-y-5">
+        <div className="space-y-5 accounts-print-cash_book">
           {renderBookTable(data.cashBook, data.ledgers.find((l) => l.ledger_code === '1001')?.opening_balance || 0)}
 
           {/* Branch Cash Transfer / Vault Register */}
@@ -1057,7 +1058,7 @@ export default function AccountsPage({ subView = 'ledger_create', perms, setting
       )}
 
       {subView === 'trial_balance' && (
-        <div className="bg-white border border-slate-200 rounded-xl shadow-xs overflow-hidden">
+        <div className="bg-white border border-slate-200 rounded-xl shadow-xs overflow-hidden accounts-print-trial_balance">
           <div className="px-4 py-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between text-xs">
             <span className="font-semibold text-slate-800">Trial Balance Verification</span>
             <span className={`font-semibold flex items-center gap-1.5 ${Math.abs(totalTbDr - totalTbCr) < 0.05 ? 'text-emerald-700' : 'text-rose-700'}`}>
@@ -1098,7 +1099,7 @@ export default function AccountsPage({ subView = 'ledger_create', perms, setting
       )}
 
       {subView === 'profit_loss' && (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 accounts-print-profit_loss">
           <div className="bg-white border border-slate-200 rounded-xl shadow-xs overflow-hidden">
             <div className="px-4 py-3 bg-emerald-50/70 border-b border-slate-200 flex justify-between text-xs font-semibold text-emerald-900">
               <span>Operating Income</span>
@@ -1145,7 +1146,7 @@ export default function AccountsPage({ subView = 'ledger_create', perms, setting
       )}
 
       {subView === 'balance_sheet' && (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 accounts-print-balance_sheet">
           <div className="bg-white border border-slate-200 rounded-xl shadow-xs overflow-hidden">
             <div className="px-4 py-3 bg-slate-50 border-b border-slate-200 flex justify-between text-xs font-semibold text-slate-900">
               <span>Assets &amp; Bank Accounts</span>

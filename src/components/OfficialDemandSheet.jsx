@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Printer, X, FileText } from 'lucide-react';
 import { formatINR, round2 } from '../utils/finance.js';
 import { normalizeDemandSheetDesign } from '../domain/settingsConfig.js';
+import { printElements } from '../utils/printUtils.js';
 
 const DENOMINATIONS = [
   { label: '₹500', key: '500' },
@@ -401,7 +402,7 @@ export default function OfficialDemandSheetModal({
             </select>
             <button
               type="button"
-              onClick={() => window.print()}
+              onClick={() => printElements(document.querySelectorAll('.a4-demand-page'), { pageSize: 'A4 landscape', title: 'Official Demand Sheet' })}
               className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl shadow-xs"
             >
               <Printer className="w-4 h-4" /> Print A4 Demand Sheet

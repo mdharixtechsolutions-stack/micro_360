@@ -3,6 +3,7 @@ import { Banknote, Printer, Search, WalletCards } from 'lucide-react';
 import { apiFetch } from '../utils/api.js';
 import { formatINR } from '../utils/finance.js';
 import { AlertBanner } from '../components/UiPrimitives.jsx';
+import { printElement } from '../utils/printUtils.js';
 
 export default function SavingRefundPage({ perms = {}, onDataChanged }) {
   const [members, setMembers] = useState([]);
@@ -67,11 +68,11 @@ export default function SavingRefundPage({ perms = {}, onDataChanged }) {
           <h1 className="text-xl font-bold text-slate-900">Saving Refund</h1>
           <p className="text-sm text-slate-500">Refund verified member savings with balanced Cash / Bank posting to ledger 2101.</p>
         </div>
-        {receipt && <button type="button" onClick={() => window.print()} className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 no-print"><Printer className="h-4 w-4" /> Print Refund Receipt</button>}
+        {receipt && <button type="button" onClick={() => printElement('.savings-refund-print', { title: 'Savings Refund Receipt' })} className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 no-print"><Printer className="h-4 w-4" /> Print Refund Receipt</button>}
       </div>
       <AlertBanner type={banner.type} message={banner.message} onDismiss={() => setBanner({ type: 'error', message: '' })} />
 
-      {receipt && <section className="mx-auto max-w-xl rounded-2xl border border-emerald-200 bg-white p-5 shadow-sm print:shadow-none">
+      {receipt && <section className="savings-refund-print mx-auto max-w-xl rounded-2xl border border-emerald-200 bg-white p-5 shadow-sm print:shadow-none">
         <div className="text-center border-b border-dashed border-slate-300 pb-3">
           <div className="text-xs font-bold uppercase tracking-widest text-emerald-700">Micro360 · Savings Refund</div>
           <div className="mt-1 font-mono-num text-lg font-extrabold text-slate-900">{receipt.receipt_no}</div>

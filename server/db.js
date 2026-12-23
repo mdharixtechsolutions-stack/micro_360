@@ -99,6 +99,14 @@ export function initDatabase() {
       UNIQUE(staff_id, screen_key)
     );
 
+    CREATE TABLE IF NOT EXISTS staff_dashboard_permissions (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      staff_id INTEGER NOT NULL REFERENCES staff(id) ON DELETE CASCADE,
+      widget_key TEXT NOT NULL,
+      can_view INTEGER NOT NULL DEFAULT 1,
+      UNIQUE(staff_id, widget_key)
+    );
+
     CREATE TABLE IF NOT EXISTS attendance (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       staff_id INTEGER NOT NULL REFERENCES staff(id) ON DELETE CASCADE,

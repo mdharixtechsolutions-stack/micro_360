@@ -10,6 +10,7 @@ export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [permissions, setPermissions] = useState({});
   const [screenPermissions, setScreenPermissions] = useState({});
+  const [dashboardPermissions, setDashboardPermissions] = useState({});
   const [loading, setLoading] = useState(true);
   const [pendingSyncCount, setPendingSyncCount] = useState(0);
 
@@ -26,12 +27,14 @@ export function AuthProvider({ children }) {
         setUser(null);
         setPermissions({});
         setScreenPermissions({});
+        setDashboardPermissions({});
         return;
       }
       const me = await apiFetch('/auth/me');
       setUser(me.user || null);
       setPermissions(me.permissions || {});
       setScreenPermissions(me.screenPermissions || {});
+      setDashboardPermissions(me.dashboardPermissions || {});
       await AsyncStorage.setItem(STORAGE_USER_CACHE, JSON.stringify(me));
     } catch (err) {
       if (err?.status === 401 || err?.status === 403) {
@@ -40,6 +43,7 @@ export function AuthProvider({ children }) {
         setUser(null);
         setPermissions({});
         setScreenPermissions({});
+        setDashboardPermissions({});
       } else {
         // Network offline fallback: restore cached role/profile if JWT exists locally
         const cachedRaw = await AsyncStorage.getItem(STORAGE_USER_CACHE);
@@ -48,6 +52,7 @@ export function AuthProvider({ children }) {
           setUser(cached.user || null);
           setPermissions(cached.permissions || {});
           setScreenPermissions(cached.screenPermissions || {});
+          setDashboardPermissions(cached.dashboardPermissions || {});
         }
       }
     } finally {
@@ -61,15 +66,16 @@ export function AuthProvider({ children }) {
   }, [restoreSession]);
 
   const login = useCallback(
-    async (username, password) => {
+    async (username, password, branchId = '') => {
       const res = await apiFetch('/auth/login', {
         method: 'POST',
-        body: JSON.stringify({ username: String(username || '').trim(), password })
+        body: JSON.stringify({ username: String(username || '').trim(), password, branchId, requireBranchMatch: true })
       });
       await setAuthToken(res.token);
       setUser(res.user);
       setPermissions(res.permissions || {});
       setScreenPermissions(res.screenPermissions || {});
+      setDashboardPermissions(res.dashboardPermissions || {});
       await AsyncStorage.setItem(STORAGE_USER_CACHE, JSON.stringify(res));
       await refreshQueueCount();
       return res.user;
@@ -83,6 +89,7 @@ export function AuthProvider({ children }) {
     setUser(null);
     setPermissions({});
     setScreenPermissions({});
+    setDashboardPermissions({});
   }, []);
 
   const syncAllOffline = useCallback(async () => {
@@ -116,6 +123,7 @@ export function AuthProvider({ children }) {
         dataScope,
         permissions,
         screenPermissions,
+        dashboardPermissions,
         hasPermission,
         loading,
         pendingSyncCount,

@@ -5,6 +5,7 @@ import {
 import { formatINR } from '../utils/finance.js';
 import { calculateAgeFromDob } from '../domain/loanMath.js';
 import { buildErpHref } from '../utils/urlNav.js';
+import { printElement } from '../utils/printUtils.js';
 import { StatusBadge } from './UiPrimitives.jsx';
 
 function resolveImageSrc(raw) {
@@ -85,7 +86,7 @@ export default function CustomerFullView({
   const totalPaid = receipts.reduce((s, r) => s + Number(r.paid_amount || 0), 0);
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-5 customer-profile-print">
       {/* Sticky Top Action Bar */}
       <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs flex flex-wrap items-center justify-between gap-3 no-print">
         <div className="flex items-center gap-3 min-w-0">
@@ -154,7 +155,7 @@ export default function CustomerFullView({
           )}
           <button
             type="button"
-            onClick={() => window.print()}
+            onClick={() => printElement('.customer-profile-print', { title: 'Customer Profile' })}
             className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-200 rounded-xl hover:bg-slate-50"
           >
             <Printer className="w-3.5 h-3.5" /> Print Profile

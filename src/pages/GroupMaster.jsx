@@ -74,6 +74,8 @@ export default function GroupMaster({ perms, navContext }) {
   const [grtTarget, setGrtTarget] = useState(null);
   const [grtForm, setGrtForm] = useState({ grtStage: 'GRT_1', grtSpecialFlow: 'NO', grtRemarks: '' });
   const [deleteTarget, setDeleteTarget] = useState(null);
+  const [staffSwitchTarget, setStaffSwitchTarget] = useState(null);
+  const [staffSwitchId, setStaffSwitchId] = useState('');
   const [bulkImportOpen, setBulkImportOpen] = useState(false);
   const [form, setForm] = useState(EMPTY_FORM);
   const [saving, setSaving] = useState(false);
@@ -357,6 +359,24 @@ export default function GroupMaster({ perms, navContext }) {
     }
   }
 
+  async function saveStaffSwitch() {
+    if (!staffSwitchTarget) return;
+    setSaving(true);
+    try {
+      await apiFetch(`/master/groups/${staffSwitchTarget.id}/staff`, {
+        method: 'PUT',
+        body: JSON.stringify({ staffId: staffSwitchId ? Number(staffSwitchId) : null })
+      });
+      setBanner({ type: 'success', message: `Handling employee updated for ${staffSwitchTarget.group_name}.` });
+      setStaffSwitchTarget(null);
+      await load();
+    } catch (err) {
+      setBanner({ type: 'error', message: err.message });
+    } finally {
+      setSaving(false);
+    }
+  }
+
   async function confirmDelete() {
     if (!deleteTarget) return;
     try {
@@ -551,6 +571,7 @@ export default function GroupMaster({ perms, navContext }) {
                         actions={[
                           { label: 'View', icon: Eye, onClick: () => openView(row) },
                           { label: 'Update GRT Stage', icon: Users, hidden: !perms.edit, onClick: () => openGrtModal(row) },
+                          { label: 'Switch Employee', icon: UserPlus, hidden: !perms.edit, onClick: () => { setStaffSwitchTarget(row); setStaffSwitchId(row.staff_id ? String(row.staff_id) : ''); } },
                           { label: 'Edit', icon: Pencil, hidden: !perms.edit, onClick: () => openEdit(row) },
                           { label: 'Delete', icon: Trash2, danger: true, hidden: !perms.delete, onClick: () => setDeleteTarget(row) }
                         ]}
@@ -564,6 +585,18 @@ export default function GroupMaster({ perms, navContext }) {
         </div>
         <Pagination page={page} pageSize={10} total={filtered.length} onPageChange={setPage} />
       </div>
+
+      {/* Create / Edit Modal */}
+      <Modal open={Boolean(staffSwitchTarget)} title={`Switch Employee · ${staffSwitchTarget?.group_code || ''}`} subtitle={`Current employee: ${staffSwitchTarget?.staff_name || 'Unassigned'}`} onClose={() => setStaffSwitchTarget(null)}>
+        <div className="space-y-3 text-sm">
+          <label className="block text-xs font-medium text-slate-700">Assign handling employee</label>
+          <select value={staffSwitchId} onChange={(e) => setStaffSwitchId(e.target.value)} className="w-full px-3 py-2 border border-slate-200 rounded-lg bg-white">
+            <option value="">Unassigned</option>
+            {staffOptions.map((staff) => <option key={staff.id} value={staff.id}>{staff.full_name} ({staff.employee_code} · {staff.role_name})</option>)}
+          </select>
+          <div className="flex justify-end gap-2"><button type="button" onClick={() => setStaffSwitchTarget(null)} className="px-3 py-2 text-xs border rounded-lg">Cancel</button><button type="button" disabled={saving} onClick={saveStaffSwitch} className="px-3 py-2 text-xs font-semibold text-white bg-indigo-600 rounded-lg disabled:opacity-60">{saving ? 'Saving…' : 'Save Employee'}</button></div>
+        </div>
+      </Modal>
 
       {/* Create / Edit Modal */}
       <Modal

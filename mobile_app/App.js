@@ -4,16 +4,22 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { NavigationContainer } from '@react-navigation/native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
+import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 
 import { AuthProvider, useAuth } from './src/context/AuthContext';
 import { COLORS } from './src/utils/theme';
 
 import LoginScreen from './src/screens/LoginScreen';
-import AttendanceScreen from './src/screens/AttendanceScreen';
 import AdminDashboardScreen from './src/screens/admin/AdminDashboardScreen';
 import ApprovalScreen from './src/screens/admin/ApprovalScreen';
 import AdminOperationsScreen from './src/screens/admin/AdminOperationsScreen';
 import AdminReportsScreen from './src/screens/admin/AdminReportsScreen';
+import MoreScreen from './src/screens/admin/MoreScreen';
+import LoanEntryScreen from './src/screens/admin/LoanEntryScreen';
+import AccountsScreen from './src/screens/admin/AccountsScreen';
+import StaffRoleScreen from './src/screens/admin/StaffRoleScreen';
+import MasterScreen from './src/screens/admin/MasterScreen';
+import AttendanceScreen from './src/screens/AttendanceScreen';
 import AgentRouteScreen from './src/screens/agent/AgentRouteScreen';
 import AgentCollectionScreen from './src/screens/agent/AgentCollectionScreen';
 import SurveyEntryScreen from './src/screens/agent/SurveyEntryScreen';
@@ -23,50 +29,71 @@ import OfflineQueueScreen from './src/screens/agent/OfflineQueueScreen';
 const Stack = createNativeStackNavigator();
 const Tab = createBottomTabNavigator();
 
-function TabBadge({ label, focused }) {
+function TabIcon({ name, focused, color }) {
   return (
     <View style={[styles.glyphBox, focused && styles.glyphBoxActive]}>
-      <Text style={[styles.glyphText, focused && styles.glyphTextActive]}>{label}</Text>
+      <MaterialCommunityIcons name={name} size={21} color={focused ? COLORS.primary : color} />
     </View>
   );
 }
 
+const sharedTabOptions = {
+  headerStyle: { backgroundColor: COLORS.surface },
+  headerTintColor: COLORS.slate900,
+  headerTitleStyle: { fontSize: 17, fontWeight: '700' },
+  headerShadowVisible: false,
+  tabBarActiveTintColor: COLORS.primary,
+  tabBarInactiveTintColor: COLORS.slate500,
+  tabBarLabelStyle: { fontSize: 10, fontWeight: '700', marginTop: 1 },
+  tabBarItemStyle: { paddingTop: 5 },
+  tabBarStyle: { height: 66, paddingTop: 4, paddingBottom: 5, backgroundColor: COLORS.surface, borderTopColor: COLORS.border, borderTopWidth: 1, elevation: 10 },
+  tabBarHideOnKeyboard: true
+};
+
 function AdminTabs() {
+  const { screenPermissions = {}, roleCode } = useAuth();
+  const hasScreenMatrix = Object.keys(screenPermissions).length > 0;
+  const canAccess = (screenKey) => roleCode === 'SUPER_ADMIN' || !hasScreenMatrix || Boolean(screenPermissions[screenKey]?.access);
+  const canGroupLoans = canAccess('entry.group_loan');
+  const canIndividualLoans = canAccess('entry.individual_loan');
   return (
     <Tab.Navigator
-      screenOptions={{
-        headerStyle: { backgroundColor: COLORS.primaryDark },
-        headerTintColor: COLORS.white,
-        tabBarActiveTintColor: COLORS.primary,
-        tabBarInactiveTintColor: COLORS.slate500,
-        tabBarLabelStyle: { fontSize: 10, fontWeight: '700' }
-      }}
+      screenOptions={sharedTabOptions}
     >
       <Tab.Screen
         name="Dashboard"
         component={AdminDashboardScreen}
-        options={{ tabBarIcon: ({ focused }) => <TabBadge label="DB" focused={focused} /> }}
+        options={{ tabBarButton: canAccess('dashboard') ? undefined : () => null, tabBarIcon: ({ focused, color }) => <TabIcon name={focused ? 'view-dashboard' : 'view-dashboard-outline'} focused={focused} color={color} /> }}
       />
       <Tab.Screen
         name="Approvals"
         component={ApprovalScreen}
-        options={{ tabBarIcon: ({ focused }) => <TabBadge label="AP" focused={focused} /> }}
+        options={{ tabBarButton: canAccess('pending_list') ? undefined : () => null, tabBarIcon: ({ focused, color }) => <TabIcon name={focused ? 'clipboard-check' : 'clipboard-check-outline'} focused={focused} color={color} /> }}
       />
       <Tab.Screen
-        name="Operations"
-        component={AdminOperationsScreen}
-        options={{ tabBarIcon: ({ focused }) => <TabBadge label="OP" focused={focused} /> }}
+        name="Loan Entry"
+        component={LoanEntryScreen}
+        options={{ tabBarButton: canGroupLoans || canIndividualLoans ? undefined : () => null, tabBarIcon: ({ focused, color }) => <TabIcon name={focused ? 'file-document-edit' : 'file-document-edit-outline'} focused={focused} color={color} /> }}
       />
       <Tab.Screen
-        name="Reports"
-        component={AdminReportsScreen}
-        options={{ tabBarIcon: ({ focused }) => <TabBadge label="RP" focused={focused} /> }}
+        name="Billing"
+        component={AgentCollectionScreen}
+        options={{ tabBarButton: canAccess('billing.emi_collection') ? undefined : () => null, tabBarIcon: ({ focused, color }) => <TabIcon name="cash-multiple" focused={focused} color={color} /> }}
       />
       <Tab.Screen
-        name="Attendance"
-        component={AttendanceScreen}
-        options={{ tabBarIcon: ({ focused }) => <TabBadge label="AT" focused={focused} /> }}
+        name="More"
+        component={MoreScreen}
+        options={{ tabBarIcon: ({ focused, color }) => <TabIcon name="dots-horizontal" focused={focused} color={color} /> }}
       />
+      <Tab.Screen name="Operations" component={AdminOperationsScreen} options={{ tabBarButton: () => null }} />
+      <Tab.Screen name="Reports" component={AdminReportsScreen} options={{ tabBarButton: () => null }} />
+      <Tab.Screen name="Accounts" component={AccountsScreen} options={{ tabBarButton: () => null }} />
+      <Tab.Screen name="Staff" component={StaffRoleScreen} initialParams={{ section: 'STAFF' }} options={{ tabBarButton: () => null }} />
+      <Tab.Screen name="Roles" component={StaffRoleScreen} initialParams={{ section: 'ROLES' }} options={{ tabBarButton: () => null }} />
+      <Tab.Screen name="Location / Center Master" component={MasterScreen} initialParams={{ masterType: 'LOCATIONS' }} options={{ tabBarButton: () => null }} />
+      <Tab.Screen name="Group Master" component={MasterScreen} initialParams={{ masterType: 'GROUPS' }} options={{ tabBarButton: () => null }} />
+      <Tab.Screen name="Scheme Master" component={MasterScreen} initialParams={{ masterType: 'SCHEMES' }} options={{ tabBarButton: () => null }} />
+      <Tab.Screen name="Attendance" component={AttendanceScreen} options={{ tabBarButton: () => null }} />
     </Tab.Navigator>
   );
 }
@@ -75,46 +102,40 @@ function AgentTabs() {
   const { pendingSyncCount } = useAuth();
   return (
     <Tab.Navigator
-      screenOptions={{
-        headerStyle: { backgroundColor: COLORS.primaryDark },
-        headerTintColor: COLORS.white,
-        tabBarActiveTintColor: COLORS.primary,
-        tabBarInactiveTintColor: COLORS.slate500,
-        tabBarLabelStyle: { fontSize: 10, fontWeight: '700' }
-      }}
+      screenOptions={sharedTabOptions}
     >
       <Tab.Screen
         name="Route"
         component={AgentRouteScreen}
-        options={{ tabBarIcon: ({ focused }) => <TabBadge label="RT" focused={focused} /> }}
+        options={{ tabBarIcon: ({ focused, color }) => <TabIcon name="map-marker-path" focused={focused} color={color} /> }}
       />
       <Tab.Screen
         name="Spot Billing"
         component={AgentCollectionScreen}
-        options={{ tabBarIcon: ({ focused }) => <TabBadge label="SB" focused={focused} /> }}
+        options={{ tabBarIcon: ({ focused, color }) => <TabIcon name="receipt" focused={focused} color={color} /> }}
       />
       <Tab.Screen
         name="Survey"
         component={SurveyEntryScreen}
-        options={{ tabBarIcon: ({ focused }) => <TabBadge label="SV" focused={focused} /> }}
+        options={{ tabBarIcon: ({ focused, color }) => <TabIcon name="clipboard-list-outline" focused={focused} color={color} /> }}
       />
       <Tab.Screen
         name="Cash Tally"
         component={CashHandoverTallyScreen}
-        options={{ tabBarIcon: ({ focused }) => <TabBadge label="CT" focused={focused} /> }}
+        options={{ tabBarIcon: ({ focused, color }) => <TabIcon name="bank-transfer" focused={focused} color={color} /> }}
       />
       <Tab.Screen
         name="Sync Queue"
         component={OfflineQueueScreen}
         options={{
           tabBarBadge: pendingSyncCount > 0 ? pendingSyncCount : undefined,
-          tabBarIcon: ({ focused }) => <TabBadge label="SY" focused={focused} />
+          tabBarIcon: ({ focused, color }) => <TabIcon name="cloud-sync-outline" focused={focused} color={color} />
         }}
       />
       <Tab.Screen
         name="Attendance"
         component={AttendanceScreen}
-        options={{ tabBarIcon: ({ focused }) => <TabBadge label="AT" focused={focused} /> }}
+        options={{ tabBarIcon: ({ focused, color }) => <TabIcon name="calendar-check-outline" focused={focused} color={color} /> }}
       />
     </Tab.Navigator>
   );
@@ -161,14 +182,11 @@ const styles = StyleSheet.create({
   splash: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: COLORS.bg },
   splashText: { marginTop: 10, fontSize: 13, fontWeight: '600', color: COLORS.slate500 },
   glyphBox: {
-    width: 24,
-    height: 24,
-    borderRadius: 6,
-    backgroundColor: COLORS.surfaceAlt,
+    minWidth: 48,
+    height: 30,
+    borderRadius: 15,
     alignItems: 'center',
     justifyContent: 'center'
   },
-  glyphBoxActive: { backgroundColor: COLORS.primarySoft },
-  glyphText: { fontSize: 10, fontWeight: '800', color: COLORS.slate500 },
-  glyphTextActive: { color: COLORS.primary }
+  glyphBoxActive: { backgroundColor: COLORS.primarySoft }
 });

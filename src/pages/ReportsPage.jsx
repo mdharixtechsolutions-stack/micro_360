@@ -6,6 +6,7 @@ import { apiFetch } from '../utils/api.js';
 import { formatINR, round2 } from '../utils/finance.js';
 import { getEnabledIndividualCollectionTypes, getFinanceType } from '../domain/settingsConfig.js';
 import { exportToCsv, exportToExcel, exportToPdf } from '../utils/exportUtils.js';
+import { printElement, printElements } from '../utils/printUtils.js';
 import { AlertBanner, Pagination, StatusBadge } from '../components/UiPrimitives.jsx';
 import OfficialDemandSheetModal, { OfficialDemandSheetDocument } from '../components/OfficialDemandSheet.jsx';
 
@@ -424,7 +425,6 @@ export default function ReportsPage({ subView = 'demand_vs_collection', settings
   function handlePrintDemandSheet(targetGroupId = '') {
     setDemandSheetGroupId(targetGroupId ? String(targetGroupId) : '');
     setDemandSheetOpen(true);
-    setTimeout(() => window.print(), 200);
   }
 
   return (
@@ -472,7 +472,14 @@ export default function ReportsPage({ subView = 'demand_vs_collection', settings
           </button>
           <button
             type="button"
-            onClick={() => window.print()}
+            onClick={() => {
+              if (activeKey === 'demand_vs_collection') {
+                if (demandSheetOpen) printElements(document.querySelectorAll('.a4-demand-page'), { pageSize: 'A4 landscape', title: 'Demand Report' });
+                else handlePrintDemandSheet(groupId || '');
+              } else {
+                printElement('.reports-table-print', { title: def.label });
+              }
+            }}
             className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-200 rounded-xl hover:bg-slate-50 transition-colors"
           >
             <Printer className="w-4 h-4" /> Print
@@ -502,7 +509,7 @@ export default function ReportsPage({ subView = 'demand_vs_collection', settings
 
       <AlertBanner type="error" message={error} onDismiss={() => setError('')} />
 
-      <div className={`bg-white border border-slate-200/90 rounded-2xl shadow-xs overflow-hidden ${activeKey === 'demand_vs_collection' ? 'no-print' : ''}`}>
+      <div className={`reports-table-print bg-white border border-slate-200/90 rounded-2xl shadow-xs overflow-hidden ${activeKey === 'demand_vs_collection' ? 'no-print' : ''}`}>
         {/* Filters Bar */}
         <div className="p-4 border-b border-slate-100 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 items-end no-print bg-slate-50/40">
           <div className="lg:col-span-2">

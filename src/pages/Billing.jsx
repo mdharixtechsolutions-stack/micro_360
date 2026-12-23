@@ -7,6 +7,7 @@ import { computeNextSequenceCode } from '../domain/idGenerator.js';
 import { getEnabledIndividualCollectionTypes, getFinanceType } from '../domain/settingsConfig.js';
 import { formatINR, round2 } from '../domain/loanMath.js';
 import { recordBatchPayments, reprintReceipt } from '../domain/erpActions.js';
+import { printElement } from '../utils/printUtils.js';
 import { captureGpsTag } from '../utils/geo.js';
 import PassbookModal from '../components/PassbookModal.jsx';
 import ThermalReceiptModal from '../components/ThermalReceiptModal.jsx';
@@ -1091,7 +1092,7 @@ export default function Billing({ perms, settings, navContext, onDataChanged }) 
         maxWidth="max-w-2xl"
       >
         {batchResult && (
-          <div className="space-y-3 text-xs">
+          <div className="space-y-3 text-xs group-batch-print">
             <table className="w-full text-left border border-slate-200 rounded-lg overflow-hidden">
               <thead className="bg-slate-50 text-[11px] text-slate-500">
                 <tr>
@@ -1122,8 +1123,8 @@ export default function Billing({ perms, settings, navContext, onDataChanged }) 
                 ))}
               </tbody>
             </table>
-            <div className="flex justify-end gap-2">
-              <button type="button" onClick={() => window.print()} className="px-4 py-1.5 text-xs font-semibold text-white bg-indigo-600 rounded-lg">
+            <div className="flex justify-end gap-2 no-print">
+              <button type="button" onClick={() => printElement('.group-batch-print', { title: 'Group Collection Receipts' })} className="px-4 py-1.5 text-xs font-semibold text-white bg-indigo-600 rounded-lg">
                 Print Group Sheet
               </button>
               <button type="button" onClick={() => setBatchResult(null)} className="px-4 py-1.5 text-xs border border-slate-200 rounded-lg">

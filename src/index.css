@@ -103,6 +103,20 @@
 }
 
 @media print {
+  body.thermal-receipt-printing #root {
+    display: none !important;
+  }
+  .thermal-receipt-print-root {
+    position: static !important;
+    inset: auto !important;
+    display: block !important;
+    width: auto !important;
+    min-height: 0 !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    overflow: visible !important;
+    background: #ffffff !important;
+  }
   html,
   body,
   #root,

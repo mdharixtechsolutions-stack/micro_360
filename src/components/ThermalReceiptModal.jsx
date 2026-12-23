@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Printer, Copy, Share2, MessageSquare, CheckCircle2, X } from 'lucide-react';
 import { apiFetch } from '../utils/api.js';
 import { formatINR } from '../domain/loanMath.js';
@@ -19,10 +20,17 @@ export default function ThermalReceiptModal({
   const [paperWidth, setPaperWidth] = useState(defaultWidth);
   const [copied, setCopied] = useState(false);
   const [smsSent, setSmsSent] = useState(false);
+  const receiptPrintRef = useRef(null);
 
   useEffect(() => {
     setPaperWidth(defaultWidth);
   }, [defaultWidth, receipt?.receipt_no]);
+
+  useEffect(() => {
+    if (!receipt || typeof document === 'undefined') return undefined;
+    document.body.classList.add('thermal-receipt-printing');
+    return () => document.body.classList.remove('thermal-receipt-printing');
+  }, [receipt]);
 
   if (!receipt) return null;
 
@@ -58,6 +66,36 @@ export default function ThermalReceiptModal({
     }).catch(() => {});
   }
 
+  function printReceiptOnly() {
+    const receiptMarkup = receiptPrintRef.current?.outerHTML;
+    if (!receiptMarkup) return;
+    const printWindow = window.open('', '_blank', 'width=480,height=720');
+    if (!printWindow) {
+      window.alert('Please allow pop-ups to print the receipt.');
+      return;
+    }
+    const stylesheets = Array.from(document.querySelectorAll('link[rel="stylesheet"]'))
+      .map((link) => `<link rel="stylesheet" href="${link.href}">`)
+      .join('');
+    const inlineStyles = Array.from(document.querySelectorAll('style'))
+      .map((style) => style.outerHTML)
+      .join('');
+    printWindow.document.open();
+    printWindow.document.write(`<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">${stylesheets}${inlineStyles}<style>
+      @page { size: ${paperWidth} auto; margin: 0; }
+      html, body { width: ${paperWidth}; min-width: ${paperWidth}; margin: 0 !important; padding: 0 !important; background: #fff !important; }
+      body { display: block !important; }
+      .receipt-print-copy { box-sizing: border-box !important; width: ${paperWidth} !important; max-width: ${paperWidth} !important; margin: 0 !important; padding: ${paperWidth === '54mm' ? '2mm' : '3mm'} !important; border: 0 !important; box-shadow: none !important; color: #111827 !important; }
+      * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+    </style></head><body>${receiptMarkup.replace('thermal-receipt-54mm', 'thermal-receipt-54mm receipt-print-copy').replace('thermal-receipt-80mm', 'thermal-receipt-80mm receipt-print-copy')}</body></html>`);
+    printWindow.document.close();
+    printWindow.onload = () => {
+      printWindow.focus();
+      printWindow.print();
+      printWindow.onafterprint = () => printWindow.close();
+    };
+  }
+
   const showPI = receiptSettings?.showPrincipalInterest !== false;
   const showSav = receiptSettings?.showSavings !== false;
   const showBal = receiptSettings?.showOutstandingBalance !== false;
@@ -65,8 +103,10 @@ export default function ThermalReceiptModal({
 
   const isCompact = paperWidth === '54mm';
 
-  return (
-    <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-[2px] flex items-start justify-center p-3 sm:p-6 overflow-y-auto a4-print-backdrop">
+  return createPortal((
+    <>
+      <style media="print">{`@page { size: ${paperWidth} auto; margin: 0; }`}</style>
+      <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-[2px] flex items-start justify-center p-3 sm:p-6 overflow-y-auto a4-print-backdrop thermal-receipt-print-root">
       <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-md overflow-hidden a4-print-shell thermal-receipt-wrapper my-4">
         {/* Screen-only Header Bar with 54mm / 80mm Switcher */}
         <div className="px-4 py-3 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 no-print">
@@ -122,6 +162,7 @@ export default function ThermalReceiptModal({
         {/* Printable Thermal Receipt Body (Exact 54mm / 80mm Preview & @media print width) */}
         <div className="p-4 bg-slate-100/70 flex justify-center a4-print-backdrop">
           <div
+            ref={receiptPrintRef}
             className={`bg-white border border-slate-300 text-slate-900 shadow-xs ${
               isCompact
                 ? 'thermal-receipt-54mm w-[54mm] p-2.5 text-[10px]'
@@ -284,13 +325,14 @@ export default function ThermalReceiptModal({
           </a>
           <button
             type="button"
-            onClick={() => window.print()}
+            onClick={printReceiptOnly}
             className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-indigo-600 rounded-lg hover:bg-indigo-700"
           >
             <Printer className="w-3.5 h-3.5" /> Print ({paperWidth})
           </button>
         </div>
       </div>
-    </div>
-  );
+      </div>
+    </>
+  ), document.body);
 }

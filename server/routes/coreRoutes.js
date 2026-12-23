@@ -2,7 +2,7 @@ import express from 'express';
 import db, { runInTransaction } from '../db.js';
 import {
   hashPassword, verifyPassword, signToken, loadUserWithPermissions,
-  requireAuth, requirePerm, isWithinLoginWindow, buildScopeFilter, resolveEffectiveScope
+  requireAuth, requirePerm, isWithinLoginWindow, buildScopeFilter, resolveEffectiveScope, DASHBOARD_WIDGETS
 } from '../auth.js';
 import { calculateLoanSchedule, recalculateEditedSchedule, round2 } from '../calc.js';
 import { generatePrefixedCode } from '../prefixes.js';
@@ -102,7 +102,8 @@ router.post('/auth/setup-admin', (req, res) => {
       token,
       user: loaded.user,
       permissions: loaded.permissions,
-      screenPermissions: loaded.screenPermissions
+      screenPermissions: loaded.screenPermissions,
+      dashboardPermissions: loaded.dashboardPermissions
     });
   } catch (err) {
     res.status(400).json({ error: err.message });
@@ -172,6 +173,7 @@ router.post('/auth/login', (req, res) => {
     user: loaded.user,
     permissions: loaded.permissions,
     screenPermissions: loaded.screenPermissions,
+    dashboardPermissions: loaded.dashboardPermissions,
     selectedBranchId: branchId ? String(branchId) : (loaded.user.branch_id ? String(loaded.user.branch_id) : '')
   });
 });
@@ -180,7 +182,8 @@ router.get('/auth/me', requireAuth, (req, res) => {
   res.json({
     user: req.user,
     permissions: req.permissions,
-    screenPermissions: req.screenPermissions
+    screenPermissions: req.screenPermissions,
+    dashboardPermissions: req.dashboardPermissions
   });
 });
 
@@ -600,6 +603,27 @@ router.put('/master/groups/:id', requireAuth, requirePerm('master', 'edit'), (re
     });
 
     res.json(db.prepare('SELECT * FROM groups_master WHERE id = ?').get(req.params.id));
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+router.put('/master/groups/:id/staff', requireAuth, requirePerm('master', 'edit'), (req, res) => {
+  try {
+    const groupId = Number(req.params.id);
+    const staffId = req.body?.staffId ? Number(req.body.staffId) : null;
+    const group = db.prepare('SELECT id FROM groups_master WHERE id = ?').get(groupId);
+    if (!group) return res.status(404).json({ error: 'Group not found' });
+    if (staffId !== null) {
+      const staff = db.prepare("SELECT id FROM staff WHERE id = ? AND status = 'ACTIVE'").get(staffId);
+      if (!staff) return res.status(400).json({ error: 'Select an active employee' });
+    }
+    db.prepare('UPDATE groups_master SET staff_id = ? WHERE id = ?').run(staffId, groupId);
+    const updated = db.prepare(`
+      SELECT g.*, st.full_name AS staff_name, st.employee_code AS staff_code
+      FROM groups_master g LEFT JOIN staff st ON st.id = g.staff_id WHERE g.id = ?
+    `).get(groupId);
+    res.json(updated);
   } catch (err) {
     res.status(400).json({ error: err.message });
   }
@@ -2032,7 +2056,8 @@ router.get('/staff/:id', requireAuth, requirePerm('staff_role', 'view'), (req, r
     FROM staff_screen_permissions
     WHERE staff_id = ?
   `).all(staffRow.id);
-  res.json({ ...staffRow, screenPermissions });
+  const dashboardPermissions = db.prepare('SELECT widget_key, can_view FROM staff_dashboard_permissions WHERE staff_id = ?').all(staffRow.id);
+  res.json({ ...staffRow, screenPermissions, dashboardPermissions });
 });
 
 router.post('/staff', requireAuth, requirePerm('staff_role', 'create'), (req, res) => {
@@ -2040,7 +2065,7 @@ router.post('/staff', requireAuth, requirePerm('staff_role', 'create'), (req, re
     const {
       employeeCode = '', username = '', fullName, mobile, email = '',
       branchId = null, roleId, password, loginTimeFrom = '00:00', loginTimeTo = '23:59',
-      status = 'ACTIVE', dataScope = '', screenPermissions = []
+      status = 'ACTIVE', dataScope = '', screenPermissions = [], dashboardPermissions = []
     } = req.body || {};
 
     if (!fullName || !mobile || !roleId || !password || String(password).length < 6) {
@@ -2099,6 +2124,18 @@ router.post('/staff', requireAuth, requirePerm('staff_role', 'create'), (req, re
         }
       }
 
+      if (Array.isArray(dashboardPermissions) && dashboardPermissions.length > 0) {
+        const saveDashboardPermission = tx.prepare(`
+          INSERT INTO staff_dashboard_permissions (staff_id, widget_key, can_view)
+          VALUES (?, ?, ?)
+          ON CONFLICT(staff_id, widget_key) DO UPDATE SET can_view = excluded.can_view
+        `);
+        const validDashboardKeys = new Set(DASHBOARD_WIDGETS.map((item) => item.key));
+        for (const permission of dashboardPermissions) {
+          if (validDashboardKeys.has(permission.widgetKey)) saveDashboardPermission.run(staffId, permission.widgetKey, permission.canView ? 1 : 0);
+        }
+      }
+
       return { id: staffId, employeeCode: code, username: uname };
     });
 
@@ -2113,7 +2150,7 @@ router.put('/staff/:id', requireAuth, requirePerm('staff_role', 'edit'), (req, r
     const {
       employeeCode, username = '', fullName, mobile, email = '',
       branchId = null, roleId, password = '', loginTimeFrom = '00:00', loginTimeTo = '23:59',
-      status = 'ACTIVE', dataScope, screenPermissions
+      status = 'ACTIVE', dataScope, screenPermissions, dashboardPermissions
     } = req.body || {};
 
     runInTransaction((tx) => {
@@ -2156,6 +2193,17 @@ router.put('/staff/:id', requireAuth, requirePerm('staff_role', 'edit'), (req, r
             req.params.id, sp.screenKey,
             sp.access ? 1 : 0, sp.create ? 1 : 0, sp.view ? 1 : 0, sp.edit ? 1 : 0, sp.delete ? 1 : 0
           );
+        }
+      }
+
+      if (Array.isArray(dashboardPermissions)) {
+        tx.prepare('DELETE FROM staff_dashboard_permissions WHERE staff_id = ?').run(req.params.id);
+        const insertDashboardPermission = tx.prepare(`
+          INSERT INTO staff_dashboard_permissions (staff_id, widget_key, can_view) VALUES (?, ?, ?)
+        `);
+        const validDashboardKeys = new Set(DASHBOARD_WIDGETS.map((item) => item.key));
+        for (const permission of dashboardPermissions) {
+          if (validDashboardKeys.has(permission.widgetKey)) insertDashboardPermission.run(req.params.id, permission.widgetKey, permission.canView ? 1 : 0);
         }
       }
     });

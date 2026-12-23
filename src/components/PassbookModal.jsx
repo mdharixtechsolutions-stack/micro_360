@@ -5,6 +5,7 @@ import autoTable from 'jspdf-autotable';
 import { apiFetch } from '../utils/api.js';
 import { formatINR } from '../domain/loanMath.js';
 import { buildPassbookLedger, summarizePassbookTotals } from '../domain/ledgerEngine.js';
+import { printElement } from '../utils/printUtils.js';
 import { AlertBanner, StatusBadge } from './UiPrimitives.jsx';
 
 function pdfCurrency(val) {
@@ -203,7 +204,7 @@ export default function PassbookModal({ open, onClose, loanId = null, customerId
                 </button>
                 <button
                   type="button"
-                  onClick={() => window.print()}
+                  onClick={() => printElement('.passbook-print-sheet', { title: 'Loan Passbook' })}
                   className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-blue-600 rounded-xl hover:bg-blue-700 shadow-xs"
                 >
                   <Printer className="w-4 h-4" /> Print Passbook
@@ -223,7 +224,7 @@ export default function PassbookModal({ open, onClose, loanId = null, customerId
 
         {/* Printable Sheet Content */}
         <div className="p-4 sm:p-6 bg-slate-100/70 flex justify-center">
-          <div className="a4-print-sheet bg-white border border-slate-300 shadow-sm w-full max-w-[210mm] p-5 sm:p-7 text-slate-900 text-xs space-y-5">
+          <div className="a4-print-sheet passbook-print-sheet bg-white border border-slate-300 shadow-sm w-full max-w-[210mm] p-5 sm:p-7 text-slate-900 text-xs space-y-5">
             {error && <AlertBanner message={error} onDismiss={() => setError('')} />}
 
             {loading ? (

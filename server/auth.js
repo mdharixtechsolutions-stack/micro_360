@@ -1,6 +1,28 @@
 import crypto from 'node:crypto';
 import db from './db.js';
 
+export const DASHBOARD_WIDGETS = [
+  { key: 'group_active_loans', label: 'Active Group Loans' },
+  { key: 'group_closed_loans', label: 'Closed Group Loans' },
+  { key: 'group_total_members', label: 'Total Members' },
+  { key: 'group_total_groups', label: 'Total Groups' },
+  { key: 'group_active_groups', label: 'Active Groups' },
+  { key: 'group_today_collection', label: 'Group Today Collection' },
+  { key: 'group_outstanding', label: 'Group Outstanding' },
+  { key: 'individual_active_loans', label: 'Active Individual Loans' },
+  { key: 'individual_closed_loans', label: 'Closed Individual Loans' },
+  { key: 'individual_total_customers', label: 'Total Customers' },
+  { key: 'individual_today_collection', label: 'Individual Today Collection' },
+  { key: 'individual_monthly_interest', label: 'Monthly Interest Loans' },
+  { key: 'individual_outstanding', label: 'Individual Outstanding' },
+  { key: 'cash_balance', label: 'Cash in Hand Balance' },
+  { key: 'bank_balance', label: 'Bank Account Balance' },
+  { key: 'portfolio_intelligence', label: 'Portfolio Intelligence, PAR, and Today Dues' },
+  { key: 'risk_alerts', label: 'Collection Risk Alerts' },
+  { key: 'agent_summary', label: 'Agent Collection Summary' },
+  { key: 'branch_performance', label: 'Live Branch Performance' }
+];
+
 // Keep tokens valid across server restarts when a stable secret is configured.
 const SESSION_SECRET = process.env.SESSION_SECRET || process.env.JWT_SECRET || crypto.randomBytes(32).toString('hex');
 
@@ -194,7 +216,13 @@ export function loadUserWithPermissions(staffId) {
     }
   }
 
-  return { user, permissions: permissionMap, screenPermissions };
+  const dashboardRows = db.prepare('SELECT widget_key, can_view FROM staff_dashboard_permissions WHERE staff_id = ?').all(user.id);
+  const dashboardPermissions = Object.fromEntries(DASHBOARD_WIDGETS.map(({ key }) => {
+    const saved = dashboardRows.find((row) => row.widget_key === key);
+    return [key, saved ? Boolean(saved.can_view) : true];
+  }));
+
+  return { user, permissions: permissionMap, screenPermissions, dashboardPermissions };
 }
 
 export function requireAuth(req, res, next) {
@@ -213,6 +241,7 @@ export function requireAuth(req, res, next) {
   req.user = loaded.user;
   req.permissions = loaded.permissions;
   req.screenPermissions = loaded.screenPermissions;
+  req.dashboardPermissions = loaded.dashboardPermissions;
   next();
 }
 

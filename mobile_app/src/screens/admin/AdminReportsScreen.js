@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import {
   ActivityIndicator,
   RefreshControl,
@@ -9,13 +9,24 @@ import {
   View
 } from 'react-native';
 import { apiFetch } from '../../services/api';
+import { useFocusEffect } from '@react-navigation/native';
 import { COLORS, formatINR } from '../../utils/theme';
 
 const REPORT_TYPES = [
+  { key: 'demand_vs_collection', label: 'Demand vs Collection' },
+  { key: 'loan', label: 'Loan Portfolio' },
+  { key: 'group_wise', label: 'Group-wise' },
+  { key: 'individual_loan', label: 'Individual Loans' },
+  { key: 'collection', label: 'Collections' },
   { key: 'bill_reports', label: 'Bill Receipts' },
   { key: 'principal_outstanding', label: 'Principal O/S' },
   { key: 'interest_outstanding', label: 'Interest O/S' },
-  { key: 'par', label: 'PAR Aging' }
+  { key: 'par', label: 'PAR Aging' },
+  { key: 'total_amount_reports', label: 'Total Amounts' },
+  { key: 'doc_reports', label: 'Fees & Documents' },
+  { key: 'branch_wise', label: 'Branch-wise' },
+  { key: 'staff_wise', label: 'Staff-wise' },
+  { key: 'ledger_statements', label: 'Ledger Statements' }
 ];
 
 export default function AdminReportsScreen() {
@@ -39,10 +50,14 @@ export default function AdminReportsScreen() {
     }
   }, [reportType]);
 
-  useEffect(() => {
+  useFocusEffect(useCallback(() => {
     setLoading(true);
     loadReport();
-  }, [loadReport]);
+  }, [loadReport]));
+
+  const getAmount = (row) => row.paid_amount ?? row.total_collected ?? row.total_demand ?? row.balance_due ?? row.total_outstanding ?? row.outstanding_principal ?? row.accrued_interest_due ?? row.total_interest_outstanding ?? row.overdue_amount ?? row.principal_disbursed ?? row.total_disbursed ?? row.amount ?? row.debit_amount ?? 0;
+  const getTitle = (row) => row.customer_name || row.group_name || row.branch_name || row.full_name || row.ledger_name || row.loan_no || row.voucher_no || row.employee_code || 'Report total';
+  const getSub = (row) => [row.receipt_no || row.loan_no || row.voucher_no, row.branch_name, row.collection_date || row.loan_date || row.entry_date || row.par_bucket, row.loan_category || row.portfolio_segment || row.role_name, row.loan_status || row.status].filter(Boolean).join(' · ');
 
   return (
     <ScrollView
@@ -78,23 +93,11 @@ export default function AdminReportsScreen() {
         rows.map((r, idx) => (
           <View key={`rep-${reportType}-${r.id || r.loan_no || r.receipt_no || idx}`} style={styles.card}>
             <View style={styles.rowBetween}>
-              <Text style={styles.title}>{r.customer_name || r.group_name || r.loan_no}</Text>
-              <Text style={styles.amt}>
-                {formatINR(
-                  r.paid_amount ??
-                    r.overdue_amount ??
-                    r.accrued_interest_due ??
-                    r.total_interest_outstanding ??
-                    r.outstanding_principal ??
-                    r.outstanding_interest ??
-                    r.interest_due_now ??
-                    0
-                )}
-              </Text>
+              <Text style={styles.title}>{getTitle(r)}</Text>
+              <Text style={styles.amt}>{formatINR(getAmount(r))}</Text>
             </View>
-            <Text style={styles.sub}>
-              {r.receipt_no || r.loan_no || '-'} · {r.branch_name || '-'} · {r.collection_date || r.loan_date || r.par_bucket || ''}
-            </Text>
+            <Text style={styles.sub}>{getSub(r) || 'CRM report record'}</Text>
+            {r.total_disbursed != null || r.principal_amount != null ? <Text style={styles.sub}>Principal {formatINR(r.principal_amount ?? r.total_disbursed)} · Collected {formatINR(r.total_collected ?? r.paid_amount)} · Outstanding {formatINR(r.total_outstanding ?? r.outstanding_principal)}</Text> : null}
           </View>
         ))
       )}

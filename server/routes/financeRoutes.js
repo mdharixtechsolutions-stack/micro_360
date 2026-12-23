@@ -4506,7 +4506,7 @@ router.get('/dashboard', requireAuth, (req, res) => {
     LIMIT 6
   `).all(today, ...stScope.params);
 
-  res.json({
+  const dashboardPayload = {
     dataScope: effScope,
     kpis: {
       totalCustomers,
@@ -4568,7 +4568,77 @@ router.get('/dashboard', requireAuth, (req, res) => {
     riskAlerts,
     branchPerformance,
     agentSummary
-  });
+  };
+
+  const hasScreenPermissionRows = Object.keys(req.screenPermissions || {}).length > 0;
+  const dashboardScreenAllowed = req.user.role_code === 'SUPER_ADMIN'
+    || (hasScreenPermissionRows ? Boolean(req.screenPermissions?.dashboard?.access) : Boolean(req.permissions?.dashboard?.view));
+  const canViewWidget = (key) => dashboardScreenAllowed && req.dashboardPermissions?.[key] !== false;
+  if (!canViewWidget('group_active_loans')) dashboardPayload.group.activeLoans = dashboardPayload.kpis.activeGroupLoans = 0;
+  if (!canViewWidget('group_active_loans')) dashboardPayload.group.activePrincipal = 0;
+  if (!canViewWidget('group_closed_loans')) dashboardPayload.group.closedLoans = 0;
+  if (!canViewWidget('group_total_members')) dashboardPayload.group.totalMembers = 0;
+  if (!canViewWidget('group_total_groups')) dashboardPayload.group.totalGroups = 0;
+  if (!canViewWidget('group_active_groups')) dashboardPayload.group.activeGroups = dashboardPayload.kpis.activeGroups = 0;
+  if (!canViewWidget('group_today_collection')) {
+    dashboardPayload.group.todayCollectionTotal = 0;
+    dashboardPayload.group.todayCashCollection = 0;
+    dashboardPayload.group.todayBankCollection = 0;
+  }
+  if (!canViewWidget('group_outstanding')) {
+    dashboardPayload.group.outstandingPrincipal = 0;
+    dashboardPayload.group.outstandingInterest = 0;
+  }
+  if (!canViewWidget('individual_active_loans')) {
+    dashboardPayload.individual.activeLoans = 0;
+    dashboardPayload.individual.activePrincipal = 0;
+    dashboardPayload.individual.activeByFreq = { DAILY: 0, WEEKLY: 0, BIWEEKLY: 0, MONTHLY: 0 };
+    dashboardPayload.kpis.activeIndividualLoans = 0;
+  }
+  if (!canViewWidget('individual_closed_loans')) {
+    dashboardPayload.individual.closedLoans = 0;
+    dashboardPayload.individual.closedByFreq = { DAILY: 0, WEEKLY: 0, BIWEEKLY: 0, MONTHLY: 0 };
+  }
+  if (!canViewWidget('individual_total_customers')) {
+    dashboardPayload.individual.totalCustomers = 0;
+    dashboardPayload.individual.allActiveCustomers = 0;
+    dashboardPayload.kpis.totalCustomers = 0;
+  }
+  if (!canViewWidget('individual_today_collection')) {
+    dashboardPayload.individual.todayCollectionTotal = 0;
+    dashboardPayload.individual.todayCashCollection = 0;
+    dashboardPayload.individual.todayBankCollection = 0;
+  }
+  if (!canViewWidget('individual_monthly_interest')) {
+    dashboardPayload.individual.monthlyInterest = { activeCount: 0, remainingPrincipal: 0, monthlyInterestDue: 0 };
+  }
+  if (!canViewWidget('individual_outstanding')) {
+    dashboardPayload.individual.outstandingPrincipal = 0;
+    dashboardPayload.individual.outstandingInterest = 0;
+  }
+  if (!canViewWidget('cash_balance')) dashboardPayload.balances.cashBalance = 0;
+  if (!canViewWidget('bank_balance')) dashboardPayload.balances.bankBalance = 0;
+  if (!canViewWidget('portfolio_intelligence')) {
+    dashboardPayload.insights = { collectionEfficiencyPct: null, overdueLoansCount: 0, groupOverdueCount: 0, individualOverdueCount: 0, dueTodayCount: 0 };
+    dashboardPayload.kpis.parPct = 0;
+    dashboardPayload.kpis.pendingAmount = 0;
+    dashboardPayload.kpis.overdueAmount = 0;
+  }
+  if (!canViewWidget('risk_alerts')) dashboardPayload.riskAlerts = [];
+  if (!canViewWidget('agent_summary')) dashboardPayload.agentSummary = [];
+  if (!canViewWidget('branch_performance')) dashboardPayload.branchPerformance = [];
+  dashboardPayload.kpis.todayCollection = round2(
+    Number(dashboardPayload.group.todayCollectionTotal || 0) + Number(dashboardPayload.individual.todayCollectionTotal || 0)
+  );
+  dashboardPayload.kpis.totalOutstanding = round2(
+    Number(dashboardPayload.group.outstandingPrincipal || 0) + Number(dashboardPayload.group.outstandingInterest || 0) +
+    Number(dashboardPayload.individual.outstandingPrincipal || 0) + Number(dashboardPayload.individual.outstandingInterest || 0)
+  );
+  if (!canViewWidget('group_active_loans') || !canViewWidget('individual_active_loans')) dashboardPayload.kpis.totalDisbursed = 0;
+  if (!canViewWidget('portfolio_intelligence')) dashboardPayload.kpis.totalCollection = 0;
+  dashboardPayload.dashboardPermissions = req.dashboardPermissions || {};
+  dashboardPayload.dashboardAccess = dashboardScreenAllowed;
+  res.json(dashboardPayload);
 });
 
 router.get('/global-search', requireAuth, (req, res) => {

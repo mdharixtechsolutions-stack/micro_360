@@ -3,6 +3,7 @@ import { WalletCards, Plus, Printer, Trash2, CalendarRange, CheckCircle2, Trendi
 import { apiFetch } from '../utils/api.js';
 import { formatINR, round2 } from '../utils/finance.js';
 import { useLanguage } from '../utils/i18n.js';
+import { printElement } from '../utils/printUtils.js';
 import { AlertBanner, ConfirmDialog, Modal, RowActionMenu, StatusBadge } from '../components/UiPrimitives.jsx';
 
 export default function SalarySlipPage({ perms, settings, activeBranchId = '' }) {
@@ -469,7 +470,7 @@ export default function SalarySlipPage({ perms, settings, activeBranchId = '' })
         maxWidth="max-w-2xl"
       >
         {printSlip && (
-          <div className="space-y-4 text-sm">
+          <div className="space-y-4 text-sm salary-slip-print">
             <div className="text-center border-b border-slate-200 pb-3">
               <div className="text-base font-bold text-slate-900">{companyName}</div>
               <div className="text-xs text-slate-500">PAYSLIP FOR MONTH OF {printSlip.salary_month}</div>
@@ -534,7 +535,7 @@ export default function SalarySlipPage({ perms, settings, activeBranchId = '' })
               </button>
               <button
                 type="button"
-                onClick={() => window.print()}
+                onClick={() => printElement('.salary-slip-print', { title: 'Salary Slip' })}
                 className="inline-flex items-center gap-1.5 px-4 py-1.5 bg-indigo-600 text-white font-semibold rounded-lg hover:bg-indigo-700"
               >
                 <Printer className="w-4 h-4" /> Print / Save PDF
