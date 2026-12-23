@@ -1,15 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import {
-  Plus, Eye, Pencil, Trash2, Search, ArrowRightLeft, Sparkles, Upload, UserCheck, ShieldCheck, BookOpen, FileSpreadsheet, Download, MapPin, ExternalLink
+  Plus, Eye, Pencil, Trash2, Search, ArrowRightLeft, Sparkles, Upload, UserCheck, ShieldCheck, BookOpen, FileSpreadsheet, Download
 } from 'lucide-react';
 import { apiFetch } from '../utils/api.js';
 import { formatINR } from '../utils/finance.js';
-import { calculateAgeFromDob } from '../domain/loanMath.js';
 import { exportToCsv, exportToExcel } from '../utils/exportUtils.js';
 import { cleanMobile, formatAadhaar, formatPan, validateKycFields } from '../utils/validators.js';
 import { computeNextSequenceCode } from '../domain/idGenerator.js';
 import { buildErpHref, isModifiedClick } from '../utils/urlNav.js';
-import { captureCurrentGpsTag } from '../utils/geo.js';
 import SignaturePad from '../components/SignaturePad.jsx';
 import PassbookModal from '../components/PassbookModal.jsx';
 import BulkImportModal from '../components/BulkImportModal.jsx';
@@ -21,7 +19,6 @@ const EMPTY_FORM = {
   customerCode: '',
   fullName: '',
   dob: '',
-  bloodRelation: '',
   gender: 'FEMALE',
   mobile: '',
   occupation: '',
@@ -32,10 +29,6 @@ const EMPTY_FORM = {
   thumbData: '',
   signatureData: '',
   address: '',
-  gpsLat: '',
-  gpsLng: '',
-  locationAddress: '',
-  gpsCapturedAt: '',
   branchId: '',
   locationId: '',
   groupId: '',
@@ -177,7 +170,6 @@ export default function CustomerList({ perms, navContext, onConvertToLoan, onNav
       customerCode: row.customer_code,
       fullName: row.full_name,
       dob: row.dob || '',
-      bloodRelation: row.blood_relation || '',
       gender: row.gender || 'FEMALE',
       mobile: row.mobile,
       occupation: row.occupation || '',
@@ -188,10 +180,6 @@ export default function CustomerList({ perms, navContext, onConvertToLoan, onNav
       thumbData: row.thumb_data || '',
       signatureData: row.signature_data || '',
       address: row.address,
-      gpsLat: row.gps_lat ?? '',
-      gpsLng: row.gps_lng ?? '',
-      locationAddress: row.location_address || '',
-      gpsCapturedAt: row.gps_captured_at || '',
       branchId: row.branch_id ? String(row.branch_id) : '',
       locationId: row.location_id ? String(row.location_id) : '',
       groupId: row.group_id ? String(row.group_id) : '',
@@ -222,15 +210,6 @@ export default function CustomerList({ perms, navContext, onConvertToLoan, onNav
     }
   }
 
-  async function captureCustomerLocation() {
-    try {
-      const point = await captureCurrentGpsTag();
-      setForm((prev) => ({ ...prev, gpsLat: point.lat, gpsLng: point.lng, gpsCapturedAt: point.capturedAt }));
-    } catch (err) {
-      setFormError(err.message);
-    }
-  }
-
   async function handleCustomerIdLookup() {
     const code = form.customerCode.trim();
     if (!code || editing) return;
@@ -245,7 +224,6 @@ export default function CustomerList({ perms, navContext, onConvertToLoan, onNav
           customerCode: c.customer_code,
           fullName: c.full_name,
           dob: c.dob || '',
-          bloodRelation: c.blood_relation || '',
           gender: c.gender || 'FEMALE',
           mobile: c.mobile,
           occupation: c.occupation || '',
@@ -256,10 +234,6 @@ export default function CustomerList({ perms, navContext, onConvertToLoan, onNav
           thumbData: c.thumb_data || '',
           signatureData: c.signature_data || '',
           address: c.address,
-          gpsLat: c.gps_lat ?? '',
-          gpsLng: c.gps_lng ?? '',
-          locationAddress: c.location_address || '',
-          gpsCapturedAt: c.gps_captured_at || '',
           branchId: c.branch_id ? String(c.branch_id) : '',
           locationId: c.location_id ? String(c.location_id) : '',
           groupId: c.group_id ? String(c.group_id) : '',
@@ -294,10 +268,6 @@ export default function CustomerList({ perms, navContext, onConvertToLoan, onNav
   async function handleSubmit(e) {
     e.preventDefault();
     setFormError('');
-    if (form.dob && !calculateAgeFromDob(form.dob)) {
-      setFormError('DOB invalid or in the future. Please select a valid past date.');
-      return;
-    }
     const errs = [
       ...validateKycFields({
         mobile: form.mobile,
@@ -668,19 +638,10 @@ export default function CustomerList({ perms, navContext, onConvertToLoan, onNav
               <label className="block text-xs font-medium text-slate-700 mb-1">Date of Birth</label>
               <input
                 type="date"
-                  max={new Date().toISOString().slice(0, 10)}
                 value={form.dob}
                 onChange={(e) => setForm({ ...form, dob: e.target.value })}
                 className="w-full px-3 py-2 border border-slate-200 rounded-lg font-mono-num"
               />
-                <div className="mt-1 text-xs text-indigo-700">Age: {calculateAgeFromDob(form.dob) ? `${calculateAgeFromDob(form.dob)} years` : (form.dob ? 'Invalid DOB' : 'Select DOB')}</div>
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1">Blood Relation</label>
-                <select value={form.bloodRelation} onChange={(e) => setForm({ ...form, bloodRelation: e.target.value })} className="w-full px-3 py-2 border border-slate-200 rounded-lg bg-white">
-                  <option value="">Select relation</option>
-                  {['Father', 'Mother', 'Husband', 'Wife', 'Son', 'Daughter', 'Brother', 'Sister', 'Guardian', 'Other'].map((relation) => <option key={relation} value={relation}>{relation}</option>)}
-                </select>
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1">Gender</label>
@@ -896,19 +857,6 @@ export default function CustomerList({ perms, navContext, onConvertToLoan, onNav
                 </label>
               </div>
             </div>
-          </div>
-
-          <div className="rounded-xl border border-sky-100 bg-sky-50/60 p-3 space-y-2">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-xs font-semibold text-slate-700 inline-flex items-center gap-1.5"><MapPin className="w-3.5 h-3.5 text-sky-700" /> Customer Geo Location</span>
-              <button type="button" onClick={captureCustomerLocation} className="text-xs font-semibold text-sky-700 hover:underline">Capture Current Location</button>
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-              <input type="number" step="any" value={form.gpsLat} onChange={(e) => setForm({ ...form, gpsLat: e.target.value })} placeholder="Latitude" className="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg bg-white" />
-              <input type="number" step="any" value={form.gpsLng} onChange={(e) => setForm({ ...form, gpsLng: e.target.value })} placeholder="Longitude" className="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg bg-white" />
-              <input value={form.locationAddress} onChange={(e) => setForm({ ...form, locationAddress: e.target.value })} placeholder="Location / address (optional)" className="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg bg-white" />
-            </div>
-            {form.gpsLat && form.gpsLng && <a className="inline-flex items-center gap-1 text-xs text-blue-700 hover:underline" target="_blank" rel="noreferrer" href={`https://maps.google.com/?q=${form.gpsLat},${form.gpsLng}`}><ExternalLink className="w-3 h-3" /> View on Map</a>}
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">

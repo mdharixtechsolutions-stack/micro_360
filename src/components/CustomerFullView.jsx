@@ -3,7 +3,6 @@ import {
   ArrowLeft, BookOpen, ArrowRightLeft, Pencil, Printer, ShieldCheck, User, Users, MapPin, Phone, CreditCard, FileText, X, ZoomIn
 } from 'lucide-react';
 import { formatINR } from '../utils/finance.js';
-import { calculateAgeFromDob } from '../domain/loanMath.js';
 import { buildErpHref } from '../utils/urlNav.js';
 import { printElement } from '../utils/printUtils.js';
 import { StatusBadge } from './UiPrimitives.jsx';
@@ -209,8 +208,7 @@ export default function CustomerFullView({
             <User className="w-3.5 h-3.5 text-indigo-600" /> Personal &amp; Contact Information
           </h3>
           <div className="grid grid-cols-2 gap-2.5 pt-1">
-            <div><span className="text-slate-400 block">DOB / Age</span><span className="font-semibold text-slate-900">{profile.dob || '-'}{calculateAgeFromDob(profile.dob) ? ` · ${calculateAgeFromDob(profile.dob)} yrs` : ''}</span></div>
-            <div><span className="text-slate-400 block">Gender / Blood Relation</span><span className="font-semibold text-slate-900">{profile.gender || '-'} · {profile.blood_relation || '-'}</span></div>
+            <div><span className="text-slate-400 block">DOB / Gender</span><span className="font-semibold text-slate-900">{profile.dob || '-'} · {profile.gender || '-'}</span></div>
             <div><span className="text-slate-400 block">Occupation</span><span className="font-semibold text-slate-900">{profile.occupation || '-'}</span></div>
             <div><span className="text-slate-400 block">Aadhaar No</span><span className="font-mono-num font-semibold text-slate-900">{profile.aadhaar_no || profile.id_proof_number || '-'}</span></div>
             <div><span className="text-slate-400 block">PAN No</span><span className="font-mono-num font-semibold text-slate-900">{profile.pan_no || '-'}</span></div>
@@ -218,7 +216,6 @@ export default function CustomerFullView({
           <div className="pt-1 border-t border-slate-100">
             <span className="text-slate-400 block">Residential Address</span>
             <span className="font-medium text-slate-800">{profile.address || '-'}</span>
-            {profile.gps_lat != null && profile.gps_lng != null && <a className="mt-1 inline-flex items-center gap-1 text-xs text-blue-700 hover:underline" target="_blank" rel="noreferrer" href={`https://maps.google.com/?q=${profile.gps_lat},${profile.gps_lng}`}><MapPin className="w-3 h-3" /> View saved location{profile.location_address ? ` · ${profile.location_address}` : ''}</a>}
           </div>
         </div>
 
@@ -265,14 +262,13 @@ export default function CustomerFullView({
                   <th className="py-2.5 px-3">Category / Scheme</th>
                   <th className="py-2.5 px-3 text-right">Principal</th>
                   <th className="py-2.5 px-3 text-right">Outstanding</th>
-                  <th className="py-2.5 px-3 text-right">Overdue Penalty</th>
                   <th className="py-2.5 px-3">Status</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {loans.length === 0 ? (
                   <tr>
-                    <td colSpan={6} className="py-6 text-center text-slate-400">No loans recorded for this customer.</td>
+                    <td colSpan={5} className="py-6 text-center text-slate-400">No loans recorded for this customer.</td>
                   </tr>
                 ) : (
                   loans.map((l) => {
@@ -301,7 +297,6 @@ export default function CustomerFullView({
                         </td>
                         <td className="py-2.5 px-3 text-right font-mono-num font-semibold">{formatINR(l.principal_amount)}</td>
                         <td className="py-2.5 px-3 text-right font-mono-num text-rose-600 font-semibold">{formatINR(l.outstanding_principal)}</td>
-                        <td className="py-2.5 px-3 text-right font-mono-num text-amber-700 font-semibold">{formatINR(l.penalty_due || 0)}</td>
                         <td className="py-2.5 px-3"><StatusBadge status={l.loan_status} /></td>
                       </tr>
                     );
@@ -360,7 +355,7 @@ export default function CustomerFullView({
           className="fixed inset-0 z-50 bg-slate-900/80 backdrop-blur-xs flex items-center justify-center p-4 no-print"
           onClick={() => setZoomMedia(null)}
         >
-          <div className="bg-white rounded-2xl max-w-2xl w-full max-h-[calc(100dvh-2rem)] min-w-0 p-3 sm:p-4 space-y-3 shadow-2xl overflow-y-auto" onClick={(e) => e.stopPropagation()}>
+          <div className="bg-white rounded-2xl max-w-2xl w-full p-4 space-y-3 shadow-2xl" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between border-b border-slate-100 pb-2">
               <h4 className="font-bold text-sm text-slate-900">{zoomMedia.label}</h4>
               <button type="button" onClick={() => setZoomMedia(null)} className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500">

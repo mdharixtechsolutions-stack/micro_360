@@ -10,16 +10,6 @@ import { assertValidKycFields, cleanAadhaar, cleanMobile, isValidMobile, isValid
 
 const router = express.Router();
 
-function assertValidCustomerDob(dob) {
-  if (!dob) return;
-  const value = String(dob).trim();
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
-  const parsed = match ? new Date(`${value}T00:00:00.000Z`) : null;
-  if (!parsed || Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== value || value > new Date().toISOString().slice(0, 10)) {
-    throw new Error('Date of birth must be a valid date and cannot be in the future');
-  }
-}
-
 // ============================================================================
 // 1. AUTHENTICATION & FIRST-RUN SUPER ADMIN CLAIM
 // ============================================================================
@@ -222,44 +212,6 @@ router.post('/master/branches', requireAuth, requirePerm('master', 'create'), (r
   } catch (err) {
     res.status(400).json({ error: err.message });
   }
-});
-
-router.get('/master/holidays', requireAuth, (_req, res) => {
-  res.json(db.prepare('SELECT * FROM collection_holidays ORDER BY holiday_date ASC').all());
-});
-
-router.get('/master/holiday-settings', requireAuth, (_req, res) => {
-  const row = db.prepare('SELECT skip_sundays FROM collection_calendar_settings WHERE id = 1').get();
-  res.json({ skipSundays: row ? Boolean(row.skip_sundays) : true });
-});
-
-router.put('/master/holiday-settings', requireAuth, requirePerm('master', 'edit'), (req, res) => {
-  const skipSundays = req.body?.skipSundays ? 1 : 0;
-  db.prepare(`
-    INSERT INTO collection_calendar_settings (id, skip_sundays, updated_by, updated_at)
-    VALUES (1, ?, ?, datetime('now'))
-    ON CONFLICT(id) DO UPDATE SET skip_sundays = excluded.skip_sundays, updated_by = excluded.updated_by, updated_at = excluded.updated_at
-  `).run(skipSundays, req.user.id);
-  res.json({ skipSundays: Boolean(skipSundays) });
-});
-
-router.post('/master/holidays', requireAuth, requirePerm('master', 'create'), (req, res) => {
-  const { holidayDate, holidayName, notes = '' } = req.body || {};
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(holidayDate || '')) || !String(holidayName || '').trim()) {
-    return res.status(400).json({ error: 'Holiday date and name are required.' });
-  }
-  try {
-    const ins = db.prepare('INSERT INTO collection_holidays (holiday_date, holiday_name, notes, created_by) VALUES (?, ?, ?, ?)')
-      .run(holidayDate, String(holidayName).trim(), String(notes).trim(), req.user.id);
-    res.status(201).json(db.prepare('SELECT * FROM collection_holidays WHERE id = ?').get(ins.lastInsertRowid));
-  } catch (err) {
-    res.status(400).json({ error: err.message });
-  }
-});
-
-router.delete('/master/holidays/:id', requireAuth, requirePerm('master', 'delete'), (req, res) => {
-  db.prepare('DELETE FROM collection_holidays WHERE id = ?').run(req.params.id);
-  res.json({ ok: true });
 });
 
 router.put('/master/branches/:id', requireAuth, requirePerm('master', 'edit'), (req, res) => {
@@ -1235,7 +1187,7 @@ router.post('/master/schemes/calculate', requireAuth, (req, res) => {
   const {
     loanAmount, interestType = 'FLAT', interestMethod = 'POST', interestRate = 0,
     totalTerms = 12, frequency = 'WEEKLY', loanDate, processingFees = 0,
-    insuranceFees = 0, extraFees = 0, savingsEnabled = false, savingsAmount = 0
+    insuranceFees = 0, savingsEnabled = false, savingsAmount = 0
   } = req.body || {};
 
   if (Number(loanAmount) <= 0 || Number(totalTerms) <= 0) {
@@ -1252,7 +1204,6 @@ router.post('/master/schemes/calculate', requireAuth, (req, res) => {
     loanDate: loanDate || new Date().toISOString().slice(0, 10),
     processingFees: Number(processingFees || 0),
     insuranceFees: Number(insuranceFees || 0),
-    extraFees: Number(extraFees || 0),
     savingsEnabled: Boolean(savingsEnabled),
     savingsAmount: Number(savingsAmount || 0)
   });
@@ -1265,7 +1216,7 @@ router.post('/master/schemes', requireAuth, requirePerm('master', 'create'), (re
     const {
       schemeCode = '', schemeName, loanType = 'INDIVIDUAL', interestType = 'FLAT', interestMethod = 'POST',
       frequency = 'WEEKLY', loanAmount, interestRate, totalTerms,
-      processingFees = 0, insuranceFees = 0, extraFees = 0, savingsEnabled = false, savingsAmount = 0,
+      processingFees = 0, insuranceFees = 0, savingsEnabled = false, savingsAmount = 0,
       latePenaltyPct = 2.0, preclosureChargePct = 2.0, status = 'ACTIVE', schedules = []
     } = req.body || {};
 
@@ -1284,19 +1235,18 @@ router.post('/master/schemes', requireAuth, requirePerm('master', 'create'), (re
         INSERT INTO schemes
           (scheme_code, scheme_name, loan_type, min_amount, max_amount, loan_amount,
            interest_type, interest_method, interest_rate, tenure, installment_frequency,
-           processing_fee_pct, processing_fees, insurance_fees, extra_fees, savings_enabled, savings_amount,
+           processing_fee_pct, processing_fees, insurance_fees, savings_enabled, savings_amount,
            late_penalty_pct, preclosure_charge_pct, status)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `).run(
         code, schemeName.trim(), loanType, round2(amt * 0.2), round2(amt * 5), amt,
         interestType, interestMethod, Number(interestRate || 0), Number(totalTerms), frequency,
-        0, round2(processingFees), round2(insuranceFees), round2(extraFees), savingsEnabled ? 1 : 0,
+        0, round2(processingFees), round2(insuranceFees), savingsEnabled ? 1 : 0,
         savingsEnabled ? round2(savingsAmount) : 0,
         Number(latePenaltyPct || 0), Number(preclosureChargePct || 0), status
       );
 
       const schemeId = ins.lastInsertRowid;
-      tx.prepare('UPDATE schemes SET penalty_amount = ? WHERE id = ?').run(Math.max(0, Number(req.body?.penaltyAmount || 0)), schemeId);
       const rows = Array.isArray(schedules) && schedules.length > 0
         ? recalculateEditedSchedule(schedules, amt)
         : calculateLoanSchedule({
@@ -1308,7 +1258,6 @@ router.post('/master/schemes', requireAuth, requirePerm('master', 'create'), (re
             frequency,
             processingFees: Number(processingFees || 0),
             insuranceFees: Number(insuranceFees || 0),
-            extraFees: Number(extraFees || 0),
             savingsEnabled: Boolean(savingsEnabled),
             savingsAmount: Number(savingsAmount || 0)
           }).schedule;
@@ -1337,7 +1286,7 @@ router.put('/master/schemes/:id', requireAuth, requirePerm('master', 'edit'), (r
     const {
       schemeName, loanType = 'INDIVIDUAL', interestType = 'FLAT', interestMethod = 'POST',
       frequency = 'WEEKLY', loanAmount, interestRate, totalTerms,
-      processingFees = 0, insuranceFees = 0, extraFees = 0, savingsEnabled = false, savingsAmount = 0,
+      processingFees = 0, insuranceFees = 0, savingsEnabled = false, savingsAmount = 0,
       latePenaltyPct = 2.0, preclosureChargePct = 2.0, status = 'ACTIVE', schedules = []
     } = req.body || {};
 
@@ -1347,17 +1296,16 @@ router.put('/master/schemes/:id', requireAuth, requirePerm('master', 'edit'), (r
         UPDATE schemes
         SET scheme_name = ?, loan_type = ?, min_amount = ?, max_amount = ?, loan_amount = ?,
             interest_type = ?, interest_method = ?, interest_rate = ?, tenure = ?, installment_frequency = ?,
-            processing_fees = ?, insurance_fees = ?, extra_fees = ?, savings_enabled = ?, savings_amount = ?,
+            processing_fees = ?, insurance_fees = ?, savings_enabled = ?, savings_amount = ?,
             late_penalty_pct = ?, preclosure_charge_pct = ?, status = ?
         WHERE id = ?
       `).run(
         schemeName, loanType, round2(amt * 0.2), round2(amt * 5), amt,
         interestType, interestMethod, Number(interestRate || 0), Number(totalTerms), frequency,
-        round2(processingFees), round2(insuranceFees), round2(extraFees), savingsEnabled ? 1 : 0,
+        round2(processingFees), round2(insuranceFees), savingsEnabled ? 1 : 0,
         savingsEnabled ? round2(savingsAmount) : 0,
         Number(latePenaltyPct || 0), Number(preclosureChargePct || 0), status, req.params.id
       );
-      tx.prepare('UPDATE schemes SET penalty_amount = ? WHERE id = ?').run(Math.max(0, Number(req.body?.penaltyAmount || 0)), req.params.id);
 
       if (Array.isArray(schedules) && schedules.length > 0) {
         tx.prepare('DELETE FROM scheme_schedules WHERE scheme_id = ?').run(req.params.id);
@@ -1562,7 +1510,6 @@ router.post('/customers/bulk-import', requireAuth, requirePerm('customer', 'crea
 router.post('/customers', requireAuth, requirePerm('customer', 'create'), (req, res) => {
   try {
     const b = req.body || {};
-    assertValidCustomerDob(b.dob);
     if (!b.fullName || !b.mobile || !b.address) {
       return res.status(400).json({ error: 'Customer name, mobile number, and address are required' });
     }
@@ -1599,8 +1546,8 @@ router.post('/customers', requireAuth, requirePerm('customer', 'create'), (req, 
           (customer_code, loan_type, branch_id, location_id, group_id, full_name, mobile, address, dob, gender, occupation,
            aadhaar_no, pan_no, id_proof_type, id_proof_number, photo_data, kyc_doc_data, thumb_data, signature_data, kyc_status,
            nominee_name, nominee_relation, nominee_age, nominee_dob, nominee_mobile, nominee_id_ref, nominee_address, nominee_photo_data, nominee_signature_data,
-           guarantor_name, guarantor_relation, guarantor_mobile, guarantor_address, blood_relation, gps_lat, gps_lng, location_address, gps_captured_at, status)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+           guarantor_name, guarantor_relation, guarantor_mobile, guarantor_address, status)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `).run(
         code, b.loanType || 'INDIVIDUAL',
         b.branchId ? Number(b.branchId) : null,
@@ -1612,10 +1559,7 @@ router.post('/customers', requireAuth, requirePerm('customer', 'create'), (req, 
         b.photoData || '', b.kycDocData || '', b.thumbData || '', b.signatureData || '', b.kycStatus || 'VERIFIED',
         b.nomineeName || '', b.nomineeRelation || '', b.nomineeAge || '', b.nomineeDob || '',
         b.nomineeMobile || '', b.nomineeIdRef || '', b.nomineeAddress || '', b.nomineePhotoData || '', b.nomineeSignatureData || '',
-        b.guarantorName || '', b.guarantorRelation || '', b.guarantorMobile || '', b.guarantorAddress || '', b.bloodRelation || '',
-        b.gpsLat !== null && b.gpsLat !== '' && b.gpsLat !== undefined ? Number(b.gpsLat) : null,
-        b.gpsLng !== null && b.gpsLng !== '' && b.gpsLng !== undefined ? Number(b.gpsLng) : null,
-        b.locationAddress || '', b.gpsCapturedAt || '',
+        b.guarantorName || '', b.guarantorRelation || '', b.guarantorMobile || '', b.guarantorAddress || '',
         b.status || 'ACTIVE'
       );
 
@@ -1649,7 +1593,6 @@ router.post('/customers', requireAuth, requirePerm('customer', 'create'), (req, 
 router.put('/customers/:id', requireAuth, requirePerm('customer', 'edit'), (req, res) => {
   try {
     const b = req.body || {};
-    assertValidCustomerDob(b.dob);
     assertValidKycFields({
       mobile: b.mobile,
       mobileRequired: true,
@@ -1685,8 +1628,7 @@ router.put('/customers/:id', requireAuth, requirePerm('customer', 'edit'), (req,
             dob = ?, gender = ?, occupation = ?, aadhaar_no = ?, pan_no = ?,
             id_proof_type = ?, id_proof_number = ?, photo_data = ?, kyc_doc_data = ?, thumb_data = ?, signature_data = ?, kyc_status = ?,
             nominee_name = ?, nominee_relation = ?, nominee_age = ?, nominee_dob = ?, nominee_mobile = ?, nominee_id_ref = ?, nominee_address = ?, nominee_photo_data = ?, nominee_signature_data = ?,
-            guarantor_name = ?, guarantor_relation = ?, guarantor_mobile = ?, guarantor_address = ?, blood_relation = ?,
-            gps_lat = ?, gps_lng = ?, location_address = ?, gps_captured_at = ?, status = ?
+            guarantor_name = ?, guarantor_relation = ?, guarantor_mobile = ?, guarantor_address = ?, status = ?
         WHERE id = ?
       `).run(
         b.loanType || 'INDIVIDUAL',
@@ -1701,10 +1643,7 @@ router.put('/customers/:id', requireAuth, requirePerm('customer', 'edit'), (req,
         b.kycStatus || 'VERIFIED',
         b.nomineeName || '', b.nomineeRelation || '', b.nomineeAge || '', b.nomineeDob || '', b.nomineeMobile || '', b.nomineeIdRef || '', b.nomineeAddress || '',
         b.nomineePhotoData ?? existing.nominee_photo_data ?? '', b.nomineeSignatureData ?? existing.nominee_signature_data ?? '',
-        b.guarantorName || '', b.guarantorRelation || '', b.guarantorMobile || '', b.guarantorAddress || '', b.bloodRelation ?? existing.blood_relation ?? '',
-        b.gpsLat !== null && b.gpsLat !== '' && b.gpsLat !== undefined ? Number(b.gpsLat) : (existing.gps_lat ?? null),
-        b.gpsLng !== null && b.gpsLng !== '' && b.gpsLng !== undefined ? Number(b.gpsLng) : (existing.gps_lng ?? null),
-        b.locationAddress ?? existing.location_address ?? '', b.gpsCapturedAt ?? existing.gps_captured_at ?? '',
+        b.guarantorName || '', b.guarantorRelation || '', b.guarantorMobile || '', b.guarantorAddress || '',
         b.status || 'ACTIVE', req.params.id
       );
 
@@ -1782,16 +1721,7 @@ router.get('/customers/:id/history', requireAuth, (req, res) => {
     LEFT JOIN groups_master g ON g.id = l.group_id
     WHERE l.customer_id = ?
     ORDER BY l.id DESC
-  `).all(req.params.id).map((loan) => {
-    const overdueRows = db.prepare(`
-      SELECT * FROM loan_installments
-      WHERE loan_id = ? AND due_date < ?
-    `).all(loan.id, new Date().toISOString().slice(0, 10));
-    return { ...loan, penalty_due: overdueRows.reduce((sum, row) => {
-      const paidOnTime = String(row.status || '').toUpperCase() === 'PAID' && row.paid_date && row.paid_date <= row.due_date;
-      return sum + (paidOnTime ? 0 : Math.max(0, Number(loan.penalty_amount || 0) - Number(row.paid_penalty || 0)));
-    }, 0) };
-  });
+  `).all(req.params.id);
 
   const receipts = db.prepare(`
     SELECT col.*, l.loan_no
@@ -2224,56 +2154,6 @@ router.delete('/staff/:id', requireAuth, requirePerm('staff_role', 'delete'), (r
   } catch (err) {
     res.status(400).json({ error: 'Staff record has linked loan or collection entries and cannot be deleted' });
   }
-});
-
-router.get('/attendance/current', requireAuth, (req, res) => {
-  const today = String(req.query.date || new Date().toISOString().slice(0, 10));
-  const row = db.prepare('SELECT * FROM attendance WHERE staff_id = ? AND attendance_date = ?').get(req.user.id, today);
-  res.json(row || null);
-});
-
-router.post('/staff/location-log', requireAuth, (req, res) => {
-  const { staffId, latitude, longitude, timestamp, attendanceDate = '', actionTag = 'Location Ping', locationAddress = '', referenceType = '', referenceId = null } = req.body || {};
-  const isSupervisor = ['SUPER_ADMIN', 'MANAGER'].includes(String(req.user?.role_code || '').toUpperCase());
-  const targetId = isSupervisor && staffId ? Number(staffId) : Number(req.user.id);
-  const lat = Number(latitude);
-  const lng = Number(longitude);
-  if (!Number.isFinite(lat) || lat < -90 || lat > 90 || !Number.isFinite(lng) || lng < -180 || lng > 180) {
-    return res.status(400).json({ error: 'Valid GPS latitude and longitude are required.' });
-  }
-  const staffRow = db.prepare('SELECT id, branch_id FROM staff WHERE id = ? AND status = \'ACTIVE\'').get(targetId);
-  if (!staffRow) return res.status(404).json({ error: 'Staff member not found.' });
-  const now = timestamp && !Number.isNaN(Date.parse(timestamp)) ? new Date(timestamp) : new Date();
-  const loggedAt = now.toISOString();
-  const action = String(actionTag || 'Location Ping').trim().slice(0, 40);
-  const logDate = /^\d{4}-\d{2}-\d{2}$/.test(String(attendanceDate)) ? String(attendanceDate) : loggedAt.slice(0, 10);
-  const activeAttendance = db.prepare('SELECT check_in_time, check_out_time FROM attendance WHERE staff_id = ? AND attendance_date = ?').get(targetId, logDate);
-  if (!['Check-In', 'Check-Out'].includes(action) && (!activeAttendance?.check_in_time || activeAttendance?.check_out_time)) {
-    return res.status(409).json({ error: 'Location tracking is only accepted during an active attendance session.' });
-  }
-  const ins = db.prepare(`
-    INSERT INTO staff_location_logs
-      (staff_id, attendance_date, latitude, longitude, location_address, action_tag, reference_type, reference_id, logged_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-  `).run(targetId, logDate, lat, lng, String(locationAddress || '').slice(0, 255), action, String(referenceType || '').slice(0, 30), referenceId ? Number(referenceId) : null, loggedAt);
-  res.status(201).json({ ok: true, id: ins.lastInsertRowid, loggedAt });
-});
-
-router.get('/staff/location-log', requireAuth, requirePerm('staff_role', 'view'), (req, res) => {
-  const date = String(req.query.date || new Date().toISOString().slice(0, 10));
-  const staffId = req.query.staffId ? Number(req.query.staffId) : null;
-  const scope = buildScopeFilter(req.user, { branchCol: 's.branch_id', ownerCols: ['s.id'] });
-  let sql = `
-    SELECT ll.*, s.employee_code, s.full_name, s.branch_id, b.branch_name
-    FROM staff_location_logs ll
-    JOIN staff s ON s.id = ll.staff_id
-    LEFT JOIN branches b ON b.id = s.branch_id
-    WHERE ll.attendance_date = ? ${scope.sql}
-  `;
-  const params = [date, ...scope.params];
-  if (staffId) { sql += ' AND ll.staff_id = ?'; params.push(staffId); }
-  sql += ' ORDER BY ll.logged_at ASC, ll.id ASC';
-  res.json(db.prepare(sql).all(...params));
 });
 
 router.get('/attendance', requireAuth, requirePerm('staff_role', 'view'), (req, res) => {

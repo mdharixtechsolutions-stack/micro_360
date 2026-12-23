@@ -118,36 +118,6 @@ export function initDatabase() {
       UNIQUE(staff_id, attendance_date)
     );
 
-    CREATE TABLE IF NOT EXISTS collection_holidays (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      holiday_date TEXT NOT NULL UNIQUE,
-      holiday_name TEXT NOT NULL,
-      notes TEXT DEFAULT '',
-      created_by INTEGER REFERENCES staff(id),
-      created_at TEXT NOT NULL DEFAULT (datetime('now'))
-    );
-
-    CREATE TABLE IF NOT EXISTS collection_calendar_settings (
-      id INTEGER PRIMARY KEY,
-      skip_sundays INTEGER NOT NULL DEFAULT 1,
-      updated_by INTEGER REFERENCES staff(id),
-      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
-    );
-
-    CREATE TABLE IF NOT EXISTS staff_location_logs (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      staff_id INTEGER NOT NULL REFERENCES staff(id) ON DELETE CASCADE,
-      attendance_date TEXT NOT NULL,
-      latitude REAL NOT NULL,
-      longitude REAL NOT NULL,
-      location_address TEXT DEFAULT '',
-      action_tag TEXT NOT NULL DEFAULT 'Location Ping',
-      reference_type TEXT DEFAULT '',
-      reference_id INTEGER,
-      logged_at TEXT NOT NULL,
-      created_at TEXT NOT NULL DEFAULT (datetime('now'))
-    );
-
     CREATE TABLE IF NOT EXISTS salary_slips (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       slip_no TEXT NOT NULL UNIQUE,
@@ -248,7 +218,6 @@ export function initDatabase() {
       processing_fee_pct REAL NOT NULL DEFAULT 0,
       processing_fees REAL NOT NULL DEFAULT 0,
       insurance_fees REAL NOT NULL DEFAULT 0,
-      extra_fees REAL NOT NULL DEFAULT 0,
       savings_enabled INTEGER NOT NULL DEFAULT 0,
       savings_amount REAL NOT NULL DEFAULT 0,
       late_penalty_pct REAL NOT NULL DEFAULT 2.0,
@@ -306,7 +275,6 @@ export function initDatabase() {
       installment_amount REAL NOT NULL,
       processing_fee REAL NOT NULL DEFAULT 0,
       insurance_fee REAL NOT NULL DEFAULT 0,
-      extra_fee REAL NOT NULL DEFAULT 0,
       savings_per_term REAL NOT NULL DEFAULT 0,
       net_disbursement REAL NOT NULL DEFAULT 0,
       total_interest REAL NOT NULL DEFAULT 0,
@@ -563,21 +531,6 @@ export function initDatabase() {
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
 
-    CREATE TABLE IF NOT EXISTS savings_refunds (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      receipt_no TEXT NOT NULL UNIQUE,
-      customer_id INTEGER NOT NULL REFERENCES customers(id),
-      group_id INTEGER REFERENCES groups_master(id),
-      branch_id INTEGER REFERENCES branches(id),
-      entry_date TEXT NOT NULL,
-      amount REAL NOT NULL,
-      payment_mode TEXT NOT NULL DEFAULT 'CASH',
-      payment_ledger_code TEXT NOT NULL,
-      remarks TEXT DEFAULT '',
-      created_by INTEGER REFERENCES staff(id),
-      created_at TEXT NOT NULL DEFAULT (datetime('now'))
-    );
-
     CREATE TABLE IF NOT EXISTS penalty_waivers (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       waiver_code TEXT NOT NULL UNIQUE,
@@ -693,7 +646,6 @@ export function initDatabase() {
   `;
   db.exec(schema);
   db.syncMissingColumns(schema);
-  db.prepare('INSERT OR IGNORE INTO collection_calendar_settings (id, skip_sundays) VALUES (1, 1)').run();
 
   // Add columns required by app workflows to databases created from older schemas.
   ensureColumn('locations', 'branch_id', 'INTEGER REFERENCES branches(id)');
@@ -720,18 +672,12 @@ export function initDatabase() {
   ensureColumn('customers', 'nominee_address', "TEXT DEFAULT ''");
   ensureColumn('customers', 'nominee_photo_data', "TEXT DEFAULT ''");
   ensureColumn('customers', 'nominee_signature_data', "TEXT DEFAULT ''");
-  ensureColumn('customers', 'gps_lat', 'REAL');
-  ensureColumn('customers', 'gps_lng', 'REAL');
-  ensureColumn('customers', 'location_address', "TEXT DEFAULT ''");
-  ensureColumn('customers', 'gps_captured_at', "TEXT DEFAULT ''");
   ensureColumn('schemes', 'loan_amount', 'REAL NOT NULL DEFAULT 10000');
   ensureColumn('schemes', 'interest_method', "TEXT NOT NULL DEFAULT 'POST'");
   ensureColumn('schemes', 'processing_fees', 'REAL NOT NULL DEFAULT 0');
   ensureColumn('schemes', 'insurance_fees', 'REAL NOT NULL DEFAULT 0');
-  ensureColumn('schemes', 'extra_fees', 'REAL NOT NULL DEFAULT 0');
   ensureColumn('schemes', 'savings_enabled', 'INTEGER NOT NULL DEFAULT 0');
   ensureColumn('schemes', 'savings_amount', 'REAL NOT NULL DEFAULT 0');
-  ensureColumn('schemes', 'penalty_amount', 'REAL NOT NULL DEFAULT 0');
   ensureColumn('loans', 'location_id', 'INTEGER REFERENCES locations(id)');
   ensureColumn('loans', 'staff_id', 'INTEGER REFERENCES staff(id)');
   ensureColumn('loans', 'interest_method', "TEXT NOT NULL DEFAULT 'POST'");
@@ -739,8 +685,6 @@ export function initDatabase() {
   ensureColumn('loans', 'monthly_interest_rate', 'REAL DEFAULT 0');
   ensureColumn('loans', 'monthly_style', "TEXT DEFAULT ''");
   ensureColumn('loans', 'insurance_fee', 'REAL NOT NULL DEFAULT 0');
-  ensureColumn('loans', 'extra_fee', 'REAL NOT NULL DEFAULT 0');
-  ensureColumn('customers', 'blood_relation', "TEXT NOT NULL DEFAULT ''");
   ensureColumn('loans', 'savings_per_term', 'REAL NOT NULL DEFAULT 0');
   ensureColumn('loans', 'net_disbursement', 'REAL NOT NULL DEFAULT 0');
   ensureColumn('loans', 'total_savings', 'REAL NOT NULL DEFAULT 0');
@@ -756,8 +700,6 @@ export function initDatabase() {
   ensureColumn('loans', 'gps_lat', 'REAL');
   ensureColumn('loans', 'gps_lng', 'REAL');
   ensureColumn('loans', 'gps_captured_at', "TEXT DEFAULT ''");
-  ensureColumn('loans', 'location_address', "TEXT DEFAULT ''");
-  ensureColumn('loans', 'penalty_amount', 'REAL NOT NULL DEFAULT 0');
   ensureColumn('customer_surveys', 'gps_lat', 'REAL');
   ensureColumn('customer_surveys', 'gps_lng', 'REAL');
   ensureColumn('customer_surveys', 'gps_captured_at', "TEXT DEFAULT ''");
@@ -860,7 +802,6 @@ ensureColumn('collections', 'target_installment_no', 'INTEGER DEFAULT NULL');
     ['1002', 'Main Operating Bank', 'ASSET', 0],
     ['1003', 'Branch Cash Vault', 'ASSET', 0],
     ['1201', 'Loan Portfolio Receivable', 'ASSET', 0],
-    ['1202', 'Interest Receivable (Accrued)', 'ASSET', 0],
     ['2101', 'Member Savings Payable', 'LIABILITY', 0],
     ['3001', 'Capital & Reserves', 'EQUITY', 0],
     ['4001', 'Loan Interest Income', 'INCOME', 0],
@@ -884,35 +825,6 @@ ensureColumn('collections', 'target_installment_no', 'INTEGER DEFAULT NULL');
     insAcc.run('CASH-MAIN', 'Main Branch Cash Drawer', 'CASH', '1001', 0);
     insAcc.run('BANK-MAIN', 'Main Operating Bank A/C', 'BANK', '1002', 0);
   }
-
-  // Repair legacy RECEIPT vouchers whose cash/bank and income/capital sides were reversed.
-  // Swapping journal sides preserves the voucher total and is idempotent because fixed rows no longer match.
-  const reversedReceipts = db.prepare(`
-    SELECT v.id, v.voucher_no, v.debit_ledger_code, v.credit_ledger_code, v.amount
-    FROM vouchers v
-    JOIN accounting_ledgers dl ON dl.ledger_code = v.debit_ledger_code
-    JOIN accounting_ledgers cl ON cl.ledger_code = v.credit_ledger_code
-    WHERE UPPER(v.voucher_type) = 'RECEIPT'
-      AND (v.credit_ledger_code IN ('1001', '1002', '1003') OR cl.account_group = 'BANK_ACCOUNT')
-      AND v.debit_ledger_code NOT IN ('1001', '1002', '1003')
-      AND dl.account_group NOT IN ('BANK_ACCOUNT')
-  `).all();
-  runInTransaction((tx) => {
-    for (const voucher of reversedReceipts) {
-      const dayBook = tx.prepare(`SELECT id FROM day_book WHERE source_type = 'VOUCHER_RECEIPT' AND source_id = ?`).get(String(voucher.id));
-      if (!dayBook) continue;
-      const lines = tx.prepare('SELECT id, debit_amount, credit_amount FROM journal_lines WHERE day_book_id = ?').all(dayBook.id);
-      if (lines.length !== 2) continue;
-      for (const line of lines) {
-        tx.prepare('UPDATE journal_lines SET debit_amount = ?, credit_amount = ? WHERE id = ?')
-          .run(Number(line.credit_amount || 0), Number(line.debit_amount || 0), line.id);
-      }
-      tx.prepare('UPDATE vouchers SET debit_ledger_code = ?, credit_ledger_code = ? WHERE id = ?')
-        .run(voucher.credit_ledger_code, voucher.debit_ledger_code, voucher.id);
-      tx.prepare('UPDATE cash_bank_accounts SET current_balance = ROUND(current_balance + ?, 2) WHERE ledger_code = ?')
-        .run(Number((Number(voucher.amount || 0) * 2).toFixed(2)), voucher.credit_ledger_code);
-    }
-  });
 
   // Seed Default Application Settings (INSERT OR IGNORE so upgrades add new setting keys cleanly)
   const insSet = db.prepare('INSERT OR IGNORE INTO app_settings (setting_key, setting_value) VALUES (?, ?)');

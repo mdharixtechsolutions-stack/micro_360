@@ -133,7 +133,8 @@ function normalizeRows(rows, sql) {
 }
 
 let connection;
-try {
+
+async function connect() {
   connection = await mysql.createConnection({
     ...config,
     multipleStatements: true,
@@ -143,6 +144,22 @@ try {
     bigNumberStrings: false
   });
   await connection.query("SET SESSION sql_mode = CONCAT(@@sql_mode, ',PIPES_AS_CONCAT')");
+}
+
+function isConnectionClosedError(error) {
+  const msg = String(error?.message || '');
+  const code = String(error?.code || '');
+  return (
+    msg.includes('closed state') ||
+    code === 'PROTOCOL_CONNECTION_LOST' ||
+    code === 'ECONNRESET' ||
+    code === 'EPIPE' ||
+    code === 'ETIMEDOUT'
+  );
+}
+
+try {
+  await connect();
   writeMessage({ ready: true });
 } catch (error) {
   writeMessage({ error: { message: error.message, code: error.code } });
@@ -162,7 +179,15 @@ while (connection) {
       writeMessage({ rows: [], result: { affectedRows: 0, insertId: 0 } });
       continue;
     }
-    const [rows] = await connection.query(sql, request.params || []);
+    let rows;
+    try {
+      [rows] = await connection.query(sql, request.params || []);
+    } catch (queryError) {
+      if (!isConnectionClosedError(queryError)) throw queryError;
+      try { await connection.end(); } catch {}
+      await connect();
+      [rows] = await connection.query(sql, request.params || []);
+    }
     if (Array.isArray(rows)) writeMessage({ rows: normalizeRows(rows, sql) });
     else writeMessage({ result: { affectedRows: rows.affectedRows || 0, insertId: rows.insertId || 0 } });
   } catch (error) {

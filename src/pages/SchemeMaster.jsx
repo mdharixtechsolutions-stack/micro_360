@@ -18,10 +18,8 @@ const EMPTY_FORM = {
   totalTerms: 12,
   processingFees: 200,
   insuranceFees: 100,
-  extraFees: 0,
   savingsEnabled: false,
   savingsAmount: 50,
-  penaltyAmount: 0,
   latePenaltyPct: 2.0,
   preclosureChargePct: 2.0,
   status: 'ACTIVE'
@@ -98,10 +96,8 @@ export default function SchemeMaster({ perms, settings }) {
         totalTerms: full.tenure,
         processingFees: full.processing_fees || 0,
         insuranceFees: full.insurance_fees || 0,
-        extraFees: full.extra_fees || 0,
         savingsEnabled: Boolean(full.savings_enabled),
         savingsAmount: full.savings_amount || 0,
-        penaltyAmount: full.penalty_amount || 0,
         latePenaltyPct: full.late_penalty_pct ?? 2,
         preclosureChargePct: full.preclosure_charge_pct ?? 2,
         status: full.status || 'ACTIVE'
@@ -150,7 +146,6 @@ export default function SchemeMaster({ perms, settings }) {
         frequency: form.frequency,
         processingFees: Number(form.processingFees),
         insuranceFees: Number(form.insuranceFees),
-        extraFees: Number(form.extraFees || 0),
         savingsEnabled: Boolean(form.savingsEnabled),
         savingsAmount: Number(form.savingsAmount)
       });
@@ -442,17 +437,6 @@ export default function SchemeMaster({ perms, settings }) {
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">Penalty Amount per overdue due (₹)</label>
-              <input
-                type="number"
-                min="0"
-                step="0.01"
-                value={form.penaltyAmount}
-                onChange={(e) => setForm({ ...form, penaltyAmount: e.target.value })}
-                className="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg font-mono-num"
-              />
-            </div>
-            <div>
               <label className="block text-xs font-medium text-slate-700 mb-1">Processing Fees</label>
               <input
                 type="number"
@@ -471,17 +455,6 @@ export default function SchemeMaster({ perms, settings }) {
                 step="0.01"
                 value={form.insuranceFees}
                 onChange={(e) => setForm({ ...form, insuranceFees: e.target.value })}
-                className="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg font-mono-num"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">Documentation / Extra Deduction</label>
-              <input
-                type="number"
-                min="0"
-                step="0.01"
-                value={form.extraFees}
-                onChange={(e) => setForm({ ...form, extraFees: e.target.value })}
                 className="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg font-mono-num"
               />
             </div>

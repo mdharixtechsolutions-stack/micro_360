@@ -50,7 +50,7 @@ function suggestNextLedgerCode(group, ledgers = [], serverNextMap = {}) {
   return String(candidate);
 }
 
-export default function AccountsPage({ subView = 'ledger_create', perms, settings, navContext, user, activeBranchId = '', syncTick = 0, onDataChanged }) {
+export default function AccountsPage({ subView = 'ledger_create', perms, settings, navContext, user, activeBranchId = '', syncTick = 0 }) {
   const isSupervisor = ['SUPER_ADMIN', 'MANAGER'].includes(String(user?.role_code || '').toUpperCase());
   const financeType = getFinanceType(settings);
   const todayStr = new Date().toISOString().slice(0, 10);
@@ -222,29 +222,15 @@ export default function AccountsPage({ subView = 'ledger_create', perms, setting
     }
   }
 
-  function openCreateVoucherModal(voucherType = 'PAYMENT') {
+  function openCreateVoucherModal() {
     const fallbackVch = data?.nextVoucherNo || computeNextSequenceCode({
       typeKey: 'voucher',
       records: data?.vouchers || [],
       codeKey: 'voucher_no'
     });
-    const cashLedger = data?.ledgers?.find((l) => l.ledger_code === '1001')?.ledger_code || '1001';
-    const bankLedger = data?.ledgers?.find((l) => l.ledger_code === '1002')?.ledger_code || '1002';
-    const capitalLedger = data?.ledgers?.find((l) => l.ledger_code === '3101')?.ledger_code
-      || data?.ledgers?.find((l) => l.ledger_code === '3001')?.ledger_code
-      || data?.ledgers?.find((l) => l.account_group === 'INCOME')?.ledger_code || '';
-    const expenseLedger = data?.ledgers?.find((l) => l.ledger_code === '5001')?.ledger_code
-      || data?.ledgers?.find((l) => l.account_group === 'EXPENSE')?.ledger_code || '';
-    const direction = voucherType === 'RECEIPT'
-      ? { debitLedgerCode: cashLedger, creditLedgerCode: capitalLedger }
-      : voucherType === 'CONTRA'
-        ? { debitLedgerCode: bankLedger, creditLedgerCode: cashLedger }
-        : { debitLedgerCode: expenseLedger, creditLedgerCode: cashLedger };
     setVoucherForm((prev) => ({
       ...prev,
       voucherNo: fallbackVch,
-      voucherType,
-      ...direction,
       voucherDate: prev.voucherDate || todayStr
     }));
     setVoucherModalOpen(true);
@@ -302,7 +288,6 @@ export default function AccountsPage({ subView = 'ledger_create', perms, setting
       });
       setBanner({ type: 'success', message: 'Double-entry voucher posted to Day Book.' });
       await load();
-      onDataChanged?.({ type: 'VOUCHER_POSTED' });
     } catch (err) {
       setBanner({ type: 'error', message: err.message });
     } finally {
@@ -443,9 +428,6 @@ export default function AccountsPage({ subView = 'ledger_create', perms, setting
                 <th className="py-3 px-4">Date</th>
                 <th className="py-3 px-4">Voucher #</th>
                 <th className="py-3 px-4">Narration</th>
-                <th className="py-3 px-4 text-right">Sanctioned</th>
-                <th className="py-3 px-4 text-right">Net Cash Out</th>
-                <th className="py-3 px-4 text-right">Scheme Fee / Deduction</th>
                 <th className="py-3 px-4 text-right">Debit (In)</th>
                 <th className="py-3 px-4 text-right">Credit (Out)</th>
                 <th className="py-3 px-4 text-right">Running Balance</th>
@@ -453,16 +435,13 @@ export default function AccountsPage({ subView = 'ledger_create', perms, setting
             </thead>
             <tbody className="divide-y divide-slate-100">
               {chronological.length === 0 ? (
-                <tr><td colSpan={9} className="py-10 text-center text-slate-400">No entries posted yet.</td></tr>
+                <tr><td colSpan={6} className="py-10 text-center text-slate-400">No entries posted yet.</td></tr>
               ) : (
                 chronological.map((row) => (
                   <tr key={row.id} className="hover:bg-slate-50/80">
                     <td className="py-2.5 px-4 font-mono-num text-slate-600">{row.entry_date}</td>
                     <td className="py-2.5 px-4 font-mono-num text-indigo-700 font-medium">{row.voucher_no}</td>
                     <td className="py-2.5 px-4 text-slate-800">{row.narration}</td>
-                    <td className="py-2.5 px-4 text-right font-mono-num">{row.source_type === 'LOAN_DISBURSEMENT' ? formatINR(row.sanctioned_amount) : '-'}</td>
-                    <td className="py-2.5 px-4 text-right font-mono-num text-rose-700">{row.source_type === 'LOAN_DISBURSEMENT' ? formatINR(row.net_cash_out) : '-'}</td>
-                    <td className="py-2.5 px-4 text-right font-mono-num text-amber-700">{row.source_type === 'LOAN_DISBURSEMENT' ? formatINR(row.scheme_deduction_amount) : '-'}</td>
                     <td className="py-2.5 px-4 text-right font-mono-num text-emerald-700">{row.debit_amount > 0 ? formatINR(row.debit_amount) : '-'}</td>
                     <td className="py-2.5 px-4 text-right font-mono-num text-rose-700">{row.credit_amount > 0 ? formatINR(row.credit_amount) : '-'}</td>
                     <td className="py-2.5 px-4 text-right font-mono-num font-semibold text-slate-900">{formatINR(row.running_balance)}</td>
@@ -540,16 +519,6 @@ export default function AccountsPage({ subView = 'ledger_create', perms, setting
               className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-indigo-600 rounded-lg hover:bg-indigo-700 shadow-sm shadow-indigo-600/20"
             >
               <Vault className="w-4 h-4" /> Vault / Branch Cash Transfer
-            </button>
-          )}
-          {subView === 'day_book' && (
-            <button
-              type="button"
-              onClick={() => openCreateVoucherModal('RECEIPT')}
-              disabled={!perms.create}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-emerald-600 rounded-lg hover:bg-emerald-700 disabled:opacity-50"
-            >
-              <Plus className="w-3.5 h-3.5" /> Create Receipt / Deposit
             </button>
           )}
           {subView === 'day_book' && (
@@ -690,14 +659,11 @@ export default function AccountsPage({ subView = 'ledger_create', perms, setting
                   <th className="py-3 px-4">Branch</th>
                   <th className="py-3 px-4">Narration</th>
                   <th className="py-3 px-4 text-right">Total Amount</th>
-                  <th className="py-3 px-4 text-right">Sanctioned</th>
-                  <th className="py-3 px-4 text-right">Net Cash Out</th>
-                  <th className="py-3 px-4 text-right">Scheme Fee / Deduction</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {filteredDayBook.length === 0 ? (
-                  <tr><td colSpan={9} className="py-10 text-center text-slate-400">No Day Book entries posted yet.</td></tr>
+                  <tr><td colSpan={6} className="py-10 text-center text-slate-400">No Day Book entries posted yet.</td></tr>
                 ) : (
                   filteredDayBook.map((d) => (
                     <tr key={d.id} className="hover:bg-slate-50/80">
@@ -707,9 +673,6 @@ export default function AccountsPage({ subView = 'ledger_create', perms, setting
                       <td className="py-2.5 px-4 text-slate-600">{d.branch_name || 'HO'}</td>
                       <td className="py-2.5 px-4 text-slate-800">{d.narration}</td>
                       <td className="py-2.5 px-4 text-right font-mono-num font-bold text-slate-900">{formatINR(d.total_amount)}</td>
-                      <td className="py-2.5 px-4 text-right font-mono-num">{d.source_type === 'LOAN_DISBURSEMENT' ? formatINR(d.sanctioned_amount) : '-'}</td>
-                      <td className="py-2.5 px-4 text-right font-mono-num text-rose-700">{d.source_type === 'LOAN_DISBURSEMENT' ? formatINR(d.net_cash_out) : '-'}</td>
-                      <td className="py-2.5 px-4 text-right font-mono-num text-amber-700">{d.source_type === 'LOAN_DISBURSEMENT' ? formatINR(d.scheme_deduction_amount) : '-'}</td>
                     </tr>
                   ))
                 )}
@@ -1197,10 +1160,6 @@ export default function AccountsPage({ subView = 'ledger_create', perms, setting
               </tbody>
             </table>
           </div>
-          <div className={`lg:col-span-2 rounded-xl border px-4 py-3 text-sm font-semibold flex flex-wrap justify-between gap-2 ${data?.accountingChecks?.balanceSheetBalanced ? 'border-emerald-200 bg-emerald-50 text-emerald-900' : 'border-rose-200 bg-rose-50 text-rose-900'}`}>
-            <span>Assets = Liabilities + Equity</span>
-            <span>{formatINR(data?.accountingChecks?.totalAssets ?? data?.balanceSheet?.totalAssets ?? 0)} = {formatINR(data?.accountingChecks?.totalLiabilitiesAndEquity ?? data?.balanceSheet?.totalLiabilitiesAndEquity ?? 0)} · {data?.accountingChecks?.balanceSheetBalanced ? 'Balanced' : `Difference ${formatINR(data?.accountingChecks?.balanceSheetDifference || 0)}`}</span>
-          </div>
         </div>
       )}
 
@@ -1309,21 +1268,7 @@ export default function AccountsPage({ subView = 'ledger_create', perms, setting
               <label className="block font-medium text-slate-700 mb-1">Voucher Type</label>
               <select
                 value={voucherForm.voucherType}
-                onChange={(e) => {
-                  const type = e.target.value;
-                  const cash = data.ledgers.find((l) => l.ledger_code === '1001')?.ledger_code || '1001';
-                  const bank = data.ledgers.find((l) => l.ledger_code === '1002')?.ledger_code || '1002';
-                  const capital = data.ledgers.find((l) => l.ledger_code === '3101')?.ledger_code || data.ledgers.find((l) => l.ledger_code === '3001')?.ledger_code || data.ledgers.find((l) => l.account_group === 'INCOME')?.ledger_code || '';
-                  const expense = data.ledgers.find((l) => l.ledger_code === '5001')?.ledger_code || data.ledgers.find((l) => l.account_group === 'EXPENSE')?.ledger_code || '';
-                  const defaults = type === 'RECEIPT'
-                    ? { debitLedgerCode: cash, creditLedgerCode: capital }
-                    : type === 'CONTRA'
-                      ? { debitLedgerCode: bank, creditLedgerCode: cash }
-                      : type === 'PAYMENT'
-                        ? { debitLedgerCode: expense, creditLedgerCode: cash }
-                        : {};
-                  setVoucherForm((prev) => ({ ...prev, voucherType: type, ...defaults }));
-                }}
+                onChange={(e) => setVoucherForm({ ...voucherForm, voucherType: e.target.value })}
                 className="w-full px-3 py-2 border border-slate-200 rounded-lg bg-white"
               >
                 <option value="PAYMENT">Payment</option>

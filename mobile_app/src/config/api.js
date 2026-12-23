@@ -3,9 +3,8 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 export const PACKAGE_ID = 'com.micro360.mobile';
 export const LOCAL_EMULATOR_SERVER_URL = 'http://10.0.2.2:4000';
 export const LOCAL_HOST_SERVER_URL = 'http://localhost:4000';
-export const CLOUD_SERVER_URL =
-  'https://ais-dev-fzwr4jwkri3cs5dznwegek-971325433271.asia-east1.run.app';
-export const DEFAULT_SERVER_URL = LOCAL_EMULATOR_SERVER_URL;
+export const CLOUD_SERVER_URL = 'https://micro360.harixtechsolutions.com';
+export const DEFAULT_SERVER_URL = CLOUD_SERVER_URL;
 export const DEFAULT_API_BASE_URL = `${DEFAULT_SERVER_URL}/api`;
 
 const STORAGE_BASE_URL = 'micro360_api_base_url';

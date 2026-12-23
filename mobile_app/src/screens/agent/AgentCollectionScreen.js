@@ -15,7 +15,6 @@ import Geolocation from '@react-native-community/geolocation';
 import { apiFetch } from '../../config/api';
 import { useAuth } from '../../context/AuthContext';
 import { enqueueOfflineCollection } from '../../services/offlineSyncService';
-import { captureAndLogStaffLocation } from '../../services/staffLocationService';
 import {
   COLORS,
   computeFlatMonthlyInterest,
@@ -33,7 +32,7 @@ const MODES = [
 ];
 
 export default function AgentCollectionScreen({ route }) {
-  const { user, refreshQueueCount, pendingSyncCount, syncAllOffline } = useAuth();
+  const { refreshQueueCount, pendingSyncCount, syncAllOffline } = useAuth();
   const [mode, setMode] = useState(route?.params?.mode || 'GROUP');
   const [groups, setGroups] = useState([]);
   const [selectedGroupId, setSelectedGroupId] = useState(route?.params?.groupId || null);
@@ -184,11 +183,6 @@ export default function AgentCollectionScreen({ route }) {
         method: 'POST',
         body: JSON.stringify(payload)
       });
-      for (const item of items) {
-        try {
-          await captureAndLogStaffLocation({ staffId: user?.id, attendanceDate: todayISO(), actionTag: 'Collection', referenceType: 'LOAN', referenceId: item.loanId });
-        } catch (_) {}
-      }
       setReceiptPreview({
         receiptNo: res.batchReceiptNo || res.receipts?.[0]?.receipt_no || 'POSTED',
         status: res.approvalStatus,

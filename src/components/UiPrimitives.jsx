@@ -1,16 +1,15 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
 import { X, AlertTriangle, MoreVertical } from 'lucide-react';
 import ThermalReceiptModal from './ThermalReceiptModal.jsx';
 
 export function Modal({ open, title, subtitle, onClose, maxWidth = 'max-w-lg', children }) {
   if (!open) return null;
   return (
-    <div className="fixed inset-0 z-50 bg-slate-950/55 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-5 overflow-y-auto overscroll-contain">
-      <div className={`bg-white border border-slate-200 rounded-xl w-full min-w-0 ${maxWidth} max-h-[calc(100dvh-1.5rem)] flex flex-col p-4 sm:p-6 shadow-xl`}>
-        <div className="flex shrink-0 items-start justify-between gap-3 sm:gap-4 border-b border-slate-100 pb-3.5 mb-4">
+    <div className="fixed inset-0 z-50 bg-slate-950/55 backdrop-blur-[2px] flex items-center justify-center p-4 overflow-y-auto">
+      <div className={`bg-white border border-slate-200 rounded-xl w-full ${maxWidth} p-5 sm:p-6 my-8 shadow-xl`}>
+        <div className="flex items-start justify-between gap-4 border-b border-slate-100 pb-3.5 mb-4">
           <div>
-            <h3 className="text-base font-semibold text-slate-900 break-words">{title}</h3>
+            <h3 className="text-base font-semibold text-slate-900">{title}</h3>
             {subtitle && <p className="text-xs text-slate-500 mt-0.5">{subtitle}</p>}
           </div>
           <button
@@ -22,9 +21,7 @@ export function Modal({ open, title, subtitle, onClose, maxWidth = 'max-w-lg', c
             <X className="w-4 h-4" />
           </button>
         </div>
-        <div className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain">
-          {children}
-        </div>
+        {children}
       </div>
     </div>
   );
@@ -33,8 +30,8 @@ export function Modal({ open, title, subtitle, onClose, maxWidth = 'max-w-lg', c
 export function ConfirmDialog({ open, title, message, confirmLabel = 'Confirm', danger = false, onConfirm, onCancel }) {
   if (!open) return null;
   return (
-    <div className="fixed inset-0 z-50 bg-slate-950/55 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-5 overflow-y-auto overscroll-contain">
-      <div className="bg-white border border-slate-200 rounded-xl w-full max-w-sm min-w-0 p-4 sm:p-5 space-y-4 shadow-xl">
+    <div className="fixed inset-0 z-50 bg-slate-950/55 backdrop-blur-[2px] flex items-center justify-center p-4">
+      <div className="bg-white border border-slate-200 rounded-xl w-full max-w-sm p-5 space-y-4 shadow-xl">
         <div className="flex items-start gap-3">
           <AlertTriangle className={`w-5 h-5 shrink-0 mt-0.5 ${danger ? 'text-rose-600' : 'text-amber-600'}`} />
           <div>
@@ -66,81 +63,42 @@ export function ConfirmDialog({ open, title, message, confirmLabel = 'Confirm', 
 }
 
 export function RowActionMenu({ actions = [] }) {
-  const visibleActions = actions.filter((a) => a && !a.hidden);
   const [open, setOpen] = useState(false);
-  const [position, setPosition] = useState(null);
-  const triggerRef = useRef(null);
-  const menuRef = useRef(null);
-
-  function updatePosition() {
-    const trigger = triggerRef.current;
-    if (!trigger || typeof window === 'undefined') return;
-    const rect = trigger.getBoundingClientRect();
-    const viewportWidth = window.innerWidth;
-    const viewportHeight = window.innerHeight;
-    const width = Math.min(192, Math.max(0, viewportWidth - 16));
-    const maxHeight = Math.min(320, Math.max(0, viewportHeight - 16), visibleActions.length * 36 + 8);
-    const spaceBelow = viewportHeight - rect.bottom;
-    const spaceAbove = rect.top;
-    const openBelow = spaceBelow >= maxHeight + 8 || spaceBelow >= spaceAbove;
-    const top = Math.max(8, Math.min(
-      openBelow ? rect.bottom + 4 : rect.top - maxHeight - 4,
-      viewportHeight - maxHeight - 8
-    ));
-    const left = Math.max(8, Math.min(rect.right - width, viewportWidth - width - 8));
-    setPosition({ top, left, width, maxHeight });
-  }
+  const wrapRef = useRef(null);
 
   useEffect(() => {
     if (!open) return;
     function onDocClick(e) {
-      if (!triggerRef.current?.contains(e.target) && !menuRef.current?.contains(e.target)) {
+      if (wrapRef.current && !wrapRef.current.contains(e.target)) {
         setOpen(false);
       }
     }
     function onKey(e) {
       if (e.key === 'Escape') setOpen(false);
     }
-    updatePosition();
     document.addEventListener('mousedown', onDocClick);
     document.addEventListener('keydown', onKey);
-    window.addEventListener('resize', updatePosition);
-    window.addEventListener('scroll', updatePosition, true);
     return () => {
       document.removeEventListener('mousedown', onDocClick);
       document.removeEventListener('keydown', onKey);
-      window.removeEventListener('resize', updatePosition);
-      window.removeEventListener('scroll', updatePosition, true);
     };
-  }, [open, visibleActions.length]);
+  }, [open]);
 
+  const visibleActions = actions.filter((a) => a && !a.hidden);
   if (visibleActions.length === 0) return null;
 
   return (
-    <div className="relative inline-block text-left">
+    <div ref={wrapRef} className="relative inline-block text-left">
       <button
-        ref={triggerRef}
         type="button"
-        onClick={() => {
-          if (open) {
-            setOpen(false);
-          } else {
-            updatePosition();
-            setOpen(true);
-          }
-        }}
+        onClick={() => setOpen((o) => !o)}
         className="p-1.5 text-slate-500 hover:text-slate-900 hover:bg-slate-100 rounded-lg transition-colors"
         aria-label="Row actions"
-        aria-expanded={open}
       >
         <MoreVertical className="w-4 h-4" />
       </button>
-      {open && position && createPortal(
-        <div
-          ref={menuRef}
-          className="fixed overflow-y-auto bg-white border border-slate-200 rounded-xl shadow-xl py-1 z-[100]"
-          style={{ top: position.top, left: position.left, width: position.width, maxHeight: position.maxHeight }}
-        >
+      {open && (
+        <div className="absolute right-0 mt-1 w-48 bg-white border border-slate-200 rounded-xl shadow-lg py-1 z-30">
           {visibleActions.map((act, idx) => {
             const Icon = act.icon;
             return (
@@ -164,8 +122,7 @@ export function RowActionMenu({ actions = [] }) {
               </button>
             );
           })}
-        </div>,
-        document.body
+        </div>
       )}
     </div>
   );

@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import {
   Plus, Pencil, Trash2, ShieldCheck, CalendarCheck, Search,
-  ArrowLeft, Eye, EyeOff, RefreshCw, UserSearch, CheckSquare, Clock, History, MapPin, ExternalLink, Route
+  ArrowLeft, Eye, EyeOff, RefreshCw, UserSearch, CheckSquare, Clock, History
 } from 'lucide-react';
 import { apiFetch } from '../utils/api.js';
 import { computeNextSequenceCode } from '../domain/idGenerator.js';
@@ -72,10 +72,6 @@ export default function StaffRolePage({ perms, onPermissionsUpdated }) {
   const [auditModule, setAuditModule] = useState('');
   const [auditAction, setAuditAction] = useState('');
   const [auditQ, setAuditQ] = useState('');
-  const [trackingDate, setTrackingDate] = useState(new Date().toISOString().slice(0, 10));
-  const [trackingStaffId, setTrackingStaffId] = useState('');
-  const [locationLogs, setLocationLogs] = useState([]);
-  const [trackingLoading, setTrackingLoading] = useState(false);
 
   const [staffForm, setStaffForm] = useState({
     employeeCode: '',
@@ -124,20 +120,6 @@ export default function StaffRolePage({ perms, onPermissionsUpdated }) {
       const rows = await apiFetch(`/attendance?date=${dateStr}`);
       setAttendance(rows);
     } catch (_) {}
-  }
-
-  async function loadLocationLogs(dateStr = trackingDate, staffId = trackingStaffId) {
-    setTrackingLoading(true);
-    try {
-      const qs = new URLSearchParams({ date: dateStr });
-      if (staffId) qs.set('staffId', staffId);
-      const rows = await apiFetch(`/staff/location-log?${qs.toString()}`);
-      setLocationLogs(Array.isArray(rows) ? rows : []);
-    } catch (err) {
-      setBanner({ type: 'error', message: err.message });
-    } finally {
-      setTrackingLoading(false);
-    }
   }
 
   async function loadAuditLogs(mod = auditModule, act = auditAction, search = auditQ) {
@@ -432,35 +414,6 @@ export default function StaffRolePage({ perms, onPermissionsUpdated }) {
       .some((v) => String(v || '').toLowerCase().includes(term));
   });
   const paged = filtered.slice((page - 1) * 10, page * 10);
-
-  if (viewMode === 'TRACKING') {
-    return (
-      <div className="space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <button type="button" onClick={() => setViewMode('LIST')} className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-200 rounded-xl"><ArrowLeft className="w-3.5 h-3.5" /> Back to Staff List</button>
-            <div><h1 className="text-lg font-bold text-slate-900 flex items-center gap-2"><Route className="w-4 h-4 text-indigo-600" /> Staff Route &amp; Timeline</h1><p className="text-xs text-slate-500">GPS check-in, field activity, collection and check-out points.</p></div>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <input type="date" value={trackingDate} onChange={(e) => { setTrackingDate(e.target.value); loadLocationLogs(e.target.value, trackingStaffId); }} className="px-3 py-2 text-xs border border-slate-200 rounded-lg" />
-            <select value={trackingStaffId} onChange={(e) => { setTrackingStaffId(e.target.value); loadLocationLogs(trackingDate, e.target.value); }} className="px-3 py-2 text-xs border border-slate-200 rounded-lg bg-white"><option value="">All staff</option>{staff.map((s) => <option key={s.id} value={s.id}>{s.full_name} ({s.employee_code})</option>)}</select>
-            <button type="button" onClick={() => loadLocationLogs()} className="px-3 py-2 text-xs font-semibold bg-indigo-600 text-white rounded-lg">Refresh</button>
-          </div>
-        </div>
-        <AlertBanner type={banner.type} message={banner.message} onDismiss={() => setBanner({ type: 'error', message: '' })} />
-        <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
-          {trackingLoading ? <div className="p-8 text-center text-sm text-slate-500">Loading staff GPS route…</div> : locationLogs.length === 0 ? <div className="p-8 text-center text-sm text-slate-400">No GPS activity logged for this filter. Mobile staff tracking requires location permission and active attendance.</div> : (
-            <div className="divide-y divide-slate-100">{locationLogs.map((point) => (
-              <div key={point.id} className="p-4 flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-start gap-3"><span className="mt-0.5 w-8 h-8 rounded-full bg-sky-50 text-sky-700 flex items-center justify-center"><MapPin className="w-4 h-4" /></span><div><div className="text-sm font-semibold text-slate-900">{point.full_name} <span className="text-xs text-slate-400">{point.employee_code}</span></div><div className="text-xs text-slate-600">{point.action_tag} {point.reference_type ? `· ${point.reference_type}${point.reference_id ? ` #${point.reference_id}` : ''}` : ''}</div><div className="text-xs text-slate-400">{point.branch_name || 'Branch'}{point.location_address ? ` · ${point.location_address}` : ''}</div></div></div>
-                <div className="flex items-center gap-3"><span className="text-xs font-mono-num text-slate-500">{new Date(point.logged_at).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</span><a target="_blank" rel="noreferrer" href={`https://maps.google.com/?q=${point.latitude},${point.longitude}`} className="inline-flex items-center gap-1 text-xs font-semibold text-blue-700 hover:underline">{Number(point.latitude).toFixed(5)}, {Number(point.longitude).toFixed(5)} <ExternalLink className="w-3 h-3" /></a></div>
-              </div>
-            ))}</div>
-          )}
-        </div>
-      </div>
-    );
-  }
 
   if (viewMode === 'AUDIT') {
     return (
@@ -964,13 +917,6 @@ export default function StaffRolePage({ perms, onPermissionsUpdated }) {
             className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-200 rounded-xl hover:bg-slate-50 shadow-xs"
           >
             <CalendarCheck className="w-3.5 h-3.5" /> Attendance
-          </button>
-          <button
-            type="button"
-            onClick={() => { setViewMode('TRACKING'); loadLocationLogs(); }}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-sky-700 bg-sky-50 border border-sky-200 rounded-xl hover:bg-sky-100 shadow-xs"
-          >
-            <Route className="w-3.5 h-3.5" /> Staff Tracking
           </button>
           <button
             type="button"

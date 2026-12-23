@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
-  ArrowLeft, Sparkles, UserCheck, UserPlus, ShieldCheck, Upload, X, MapPin, ExternalLink,
+  ArrowLeft, Sparkles, UserCheck, UserPlus, ShieldCheck, Upload, X,
   RefreshCw, CalendarClock, CheckCircle2, Layers, Printer, Landmark, ShieldAlert
 } from 'lucide-react';
 import { apiFetch } from '../utils/api.js';
@@ -13,7 +13,7 @@ import {
   formatINR
 } from '../utils/finance.js';
 import { useLanguage } from '../utils/i18n.js';
-import { captureCurrentGpsTag } from '../utils/geo.js';
+import { captureGpsTag } from '../utils/geo.js';
 import {
   cleanMobile,
   formatAadhaar,
@@ -113,7 +113,6 @@ const EMPTY_NEW_CUSTOMER = {
   fullName: '',
   mobile: '',
   dob: '',
-  bloodRelation: '',
   gender: 'FEMALE',
   occupation: '',
   aadhaarNo: '',
@@ -245,9 +244,6 @@ export default function LoanEntryFormPage({
     installmentFrequency: initFreq,
     processingFees: defaultScheme?.processing_fees || 0,
     insuranceFees: defaultScheme?.insurance_fees || 0,
-    extraFees: defaultScheme?.extra_fees || 0,
-    penaltyAmount: defaultScheme?.penalty_amount || 0,
-    locationAddress: '',
     savingsEnabled: Boolean(defaultScheme?.savings_enabled),
     savingsAmount: defaultScheme?.savings_amount || 0,
     disbursementMode: 'CASH',
@@ -270,8 +266,6 @@ export default function LoanEntryFormPage({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [previewA4Open, setPreviewA4Open] = useState(false);
-  const [gpsPoint, setGpsPoint] = useState(null);
-  const [gpsLoading, setGpsLoading] = useState(false);
 
   // Auto-prefill Loan ID, Group Batch Voucher ID, and Customer ID on load / category change
   async function loadNextIds(cat) {
@@ -290,17 +284,6 @@ export default function LoanEntryFormPage({
       }
       if (batchRes?.voucherNo) setVoucherNo(batchRes.voucherNo);
     } catch (_) {}
-  }
-
-  async function captureLoanLocation() {
-    setGpsLoading(true);
-    try {
-      setGpsPoint(await captureCurrentGpsTag());
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setGpsLoading(false);
-    }
   }
 
   useEffect(() => {
@@ -342,8 +325,6 @@ export default function LoanEntryFormPage({
       installmentFrequency: freq,
       processingFees: sch.processing_fees || 0,
       insuranceFees: sch.insurance_fees || 0,
-      extraFees: sch.extra_fees || 0,
-      penaltyAmount: sch.penalty_amount || 0,
       savingsEnabled: Boolean(sch.savings_enabled),
       savingsAmount: sch.savings_amount || 0,
       firstDueDate: firstDueManual ? prev.firstDueDate : computeDefaultFirstDueDate(prev.loanDate, freq)
@@ -449,10 +430,6 @@ export default function LoanEntryFormPage({
   async function handleSubmit(e) {
     e.preventDefault();
     setError('');
-    if (customerMode === 'NEW' && newCustomer.dob && !calculateAgeFromDob(newCustomer.dob)) {
-      setError('Customer DOB invalid or in the future. Please select a valid past date.');
-      return;
-    }
     setSaving(true);
     try {
       const effectiveApproval = isSupervisor ? form.approvalStatus : 'PENDING';
@@ -491,7 +468,7 @@ export default function LoanEntryFormPage({
         };
       }
 
-      const gps = gpsPoint || await captureCurrentGpsTag().catch(() => null);
+      const gps = await captureGpsTag(form.branchId || 1);
 
       if (loanCategory === 'GROUP') {
         if (!form.groupId) throw new Error('Please select a Group');
@@ -519,7 +496,7 @@ export default function LoanEntryFormPage({
           membersPayload = [
             ...membersPayload,
             {
-              newCustomer: { ...newCustomer, ...nomineeForm, gpsLat: gps?.lat ?? null, gpsLng: gps?.lng ?? null, gpsCapturedAt: gps?.capturedAt || '', locationAddress: form.locationAddress },
+              newCustomer: { ...newCustomer, ...nomineeForm },
               nominee: nomineeForm,
               loanAmount: Number(form.loanAmount),
               loanNo: membersPayload.length === 0 ? loanNo : undefined,
@@ -552,10 +529,8 @@ export default function LoanEntryFormPage({
             installmentFrequency: form.installmentFrequency,
             processingFees: Number(form.processingFees),
             insuranceFees: Number(form.insuranceFees),
-            extraFees: Number(form.extraFees || 0),
             savingsEnabled: form.savingsEnabled,
             savingsAmount: Number(form.savingsAmount),
-            penaltyAmount: Number(form.penaltyAmount || 0),
             approvalStatus: effectiveApproval,
             disbursementMode: form.disbursementMode,
             disbursementDate: form.loanDate,
@@ -563,10 +538,9 @@ export default function LoanEntryFormPage({
             customerSignatureData,
             customerThumbData,
             nomineeSignatureData,
-            gpsLat: gps?.lat ?? null,
-            gpsLng: gps?.lng ?? null,
-            gpsCapturedAt: gps?.capturedAt || '',
-            locationAddress: form.locationAddress,
+            gpsLat: gps.lat,
+            gpsLng: gps.lng,
+            gpsCapturedAt: gps.capturedAt,
             parentLoanId,
             isAddonLoan,
             enachMandate: enachPayload,
@@ -584,7 +558,7 @@ export default function LoanEntryFormPage({
         const effectiveSchemeBased = !isMonthlyReducing && schemeBased;
         const payload = {
           customerId: customerMode === 'EXISTING' && matchedCustomer ? matchedCustomer.id : undefined,
-          newCustomer: customerMode === 'NEW' ? { ...newCustomer, ...nomineeForm, gpsLat: gps?.lat ?? null, gpsLng: gps?.lng ?? null, gpsCapturedAt: gps?.capturedAt || '', locationAddress: form.locationAddress } : undefined,
+          newCustomer: customerMode === 'NEW' ? { ...newCustomer, ...nomineeForm } : undefined,
           nominee: nomineeForm,
           branchId: form.branchId ? Number(form.branchId) : undefined,
           locationId: form.locationId ? Number(form.locationId) : undefined,
@@ -605,10 +579,8 @@ export default function LoanEntryFormPage({
           installmentFrequency: isMonthlyReducing ? 'MONTHLY_REDUCING' : form.installmentFrequency,
           processingFees: Number(form.processingFees),
           insuranceFees: Number(form.insuranceFees),
-          extraFees: Number(form.extraFees || 0),
           savingsEnabled: form.savingsEnabled,
           savingsAmount: Number(form.savingsAmount),
-          penaltyAmount: Number(form.penaltyAmount || 0),
           approvalStatus: effectiveApproval,
           disbursementMode: form.disbursementMode,
           disbursementDate: form.loanDate,
@@ -616,10 +588,9 @@ export default function LoanEntryFormPage({
           customerSignatureData,
           customerThumbData,
           nomineeSignatureData,
-          gpsLat: gps?.lat ?? null,
-          gpsLng: gps?.lng ?? null,
-          gpsCapturedAt: gps?.capturedAt || '',
-          locationAddress: form.locationAddress,
+          gpsLat: gps.lat,
+          gpsLng: gps.lng,
+          gpsCapturedAt: gps.capturedAt,
           parentLoanId,
           isAddonLoan,
           enachMandate: enachPayload
@@ -661,7 +632,6 @@ export default function LoanEntryFormPage({
     firstDueDate: form.firstDueDate,
     processingFees: Number(form.processingFees || 0),
     insuranceFees: Number(form.insuranceFees || 0),
-    extraFees: Number(form.extraFees || 0),
     savingsEnabled: Boolean(form.savingsEnabled),
     savingsAmount: Number(form.savingsAmount || 0)
   });
@@ -689,7 +659,6 @@ export default function LoanEntryFormPage({
       : (newCustomer.fullName || '-'),
     customerMobile: customerMode === 'EXISTING' ? (matchedCustomer?.mobile || '-') : (newCustomer.mobile || '-'),
     customerDob: customerMode === 'EXISTING' ? (matchedCustomer?.dob || '') : (newCustomer.dob || ''),
-    customerBloodRelation: customerMode === 'EXISTING' ? (matchedCustomer?.blood_relation || '') : (newCustomer.bloodRelation || ''),
     customerGender: customerMode === 'EXISTING' ? (matchedCustomer?.gender || '-') : (newCustomer.gender || '-'),
     customerOccupation: customerMode === 'EXISTING' ? (matchedCustomer?.occupation || '-') : (newCustomer.occupation || '-'),
     customerAadhaar: customerMode === 'EXISTING' ? (matchedCustomer?.aadhaar_no || '-') : (newCustomer.aadhaarNo || '-'),
@@ -731,7 +700,6 @@ export default function LoanEntryFormPage({
     installmentAmount: liveCalc.installmentAmount,
     processingFee: Number(form.processingFees || 0),
     insuranceFee: Number(form.insuranceFees || 0),
-    extraFee: Number(form.extraFees || 0),
     savingsPerTerm: form.savingsEnabled ? Number(form.savingsAmount || 0) : 0,
     totalInterest: liveCalc.totalInterest,
     totalRepayable: liveCalc.totalRepayable,
@@ -993,7 +961,6 @@ export default function LoanEntryFormPage({
                   <label className="block text-xs font-semibold text-slate-700 mb-1">Date of Birth (DOB)</label>
                   <input
                     type="date"
-                    max={new Date().toISOString().slice(0, 10)}
                     value={newCustomer.dob}
                     onChange={(e) => handleCustomerDobChange(e.target.value)}
                     className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl font-mono-num"
@@ -1008,14 +975,6 @@ export default function LoanEntryFormPage({
                     placeholder="Auto from DOB"
                     className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl bg-slate-100 font-mono-num font-bold text-slate-700"
                   />
-                </div>
-
-                <div className="sm:col-span-3">
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">Blood Relation</label>
-                  <select value={newCustomer.bloodRelation || ''} onChange={(e) => setNewCustomer({ ...newCustomer, bloodRelation: e.target.value })} className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl bg-white">
-                    <option value="">Select relation</option>
-                    {['Father', 'Mother', 'Husband', 'Wife', 'Son', 'Daughter', 'Brother', 'Sister', 'Guardian', 'Other'].map((relation) => <option key={relation} value={relation}>{relation}</option>)}
-                  </select>
                 </div>
 
                 <div className="sm:col-span-3">
@@ -1364,19 +1323,6 @@ export default function LoanEntryFormPage({
               </select>
             </div>
 
-            <div className="lg:col-span-5 rounded-xl border border-sky-100 bg-sky-50/60 p-3 space-y-2">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-xs font-semibold text-slate-700 inline-flex items-center gap-1.5"><MapPin className="w-3.5 h-3.5 text-sky-700" /> Loan Geo Location</span>
-                <button type="button" onClick={captureLoanLocation} disabled={gpsLoading} className="text-xs font-semibold text-sky-700 hover:underline disabled:opacity-50">{gpsLoading ? 'Capturing…' : 'Capture Current Location'}</button>
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                <input type="number" step="any" value={gpsPoint?.lat ?? ''} onChange={(e) => setGpsPoint((prev) => ({ ...(prev || {}), lat: e.target.value, lng: prev?.lng || '', capturedAt: prev?.capturedAt || new Date().toISOString() }))} placeholder="Latitude" className="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg bg-white" />
-                <input type="number" step="any" value={gpsPoint?.lng ?? ''} onChange={(e) => setGpsPoint((prev) => ({ ...(prev || {}), lat: prev?.lat || '', lng: e.target.value, capturedAt: prev?.capturedAt || new Date().toISOString() }))} placeholder="Longitude" className="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg bg-white" />
-                <input value={form.locationAddress} onChange={(e) => setForm({ ...form, locationAddress: e.target.value })} placeholder="Location / address (optional)" className="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg bg-white" />
-              </div>
-              {gpsPoint?.lat && gpsPoint?.lng && <a className="inline-flex items-center gap-1 text-xs text-blue-700 hover:underline" target="_blank" rel="noreferrer" href={`https://maps.google.com/?q=${gpsPoint.lat},${gpsPoint.lng}`}><ExternalLink className="w-3 h-3" /> View on Map</a>}
-            </div>
-
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">Loan Date *</label>
               <input
@@ -1417,7 +1363,7 @@ export default function LoanEntryFormPage({
             </div>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-7 gap-3.5 text-sm">
+          <div className="grid grid-cols-2 sm:grid-cols-6 gap-3.5 text-sm">
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">Loan Amount (₹) *</label>
               <input
@@ -1477,19 +1423,6 @@ export default function LoanEntryFormPage({
                 className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl font-mono-num"
               />
             </div>
-            {loanCategory === 'INDIVIDUAL' && (
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Penalty per overdue due (₹)</label>
-                <input
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  value={form.penaltyAmount}
-                  onChange={(e) => setForm({ ...form, penaltyAmount: e.target.value })}
-                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl font-mono-num"
-                />
-              </div>
-            )}
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">Collection Type</label>
               <select
@@ -1543,7 +1476,7 @@ export default function LoanEntryFormPage({
             </div>
           )}
 
-          <div className="grid grid-cols-2 sm:grid-cols-6 gap-3.5 text-sm">
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-3.5 text-sm">
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">Processing Fee</label>
               <input
@@ -1563,10 +1496,6 @@ export default function LoanEntryFormPage({
                 onChange={(e) => setForm({ ...form, insuranceFees: e.target.value })}
                 className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl font-mono-num"
               />
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">Documentation / Extra Fee</label>
-              <input type="number" min="0" step="0.01" value={form.extraFees} onChange={(e) => setForm({ ...form, extraFees: e.target.value })} className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl font-mono-num" />
             </div>
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">Savings / Term</label>

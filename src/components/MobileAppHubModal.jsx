@@ -8,37 +8,19 @@ import { formatINR } from '../utils/finance.js';
 import { captureGpsTag } from '../utils/geo.js';
 import { AlertBanner, Modal, StatusBadge } from './UiPrimitives.jsx';
 
-// Deterministic scannable-style QR SVG for Micro360 Mobile APK / Web App link
+// Real scannable QR code for Micro360 Mobile APK download link
 function MobileQrSvg() {
-  const cells = [];
-  const size = 21;
-  const isFinder = (r, c) =>
-    (r < 7 && c < 7) ||
-    (r < 7 && c >= size - 7) ||
-    (r >= size - 7 && c < 7);
-
-  for (let r = 0; r < size; r++) {
-    for (let c = 0; c < size; c++) {
-      let dark = false;
-      if (isFinder(r, c)) {
-        const lr = r >= size - 7 ? r - (size - 7) : r;
-        const lc = c >= size - 7 ? c - (size - 7) : c;
-        dark = lr === 0 || lr === 6 || lc === 0 || lc === 6 || (lr >= 2 && lr <= 4 && lc >= 2 && lc <= 4);
-      } else if (r === 6 || c === 6) {
-        dark = (r + c) % 2 === 0;
-      } else {
-        dark = ((r * 7 + c * 13 + r * c) % 5) < 2;
-      }
-      if (dark) {
-        cells.push(<rect key={`${r}-${c}`} x={c * 6 + 12} y={r * 6 + 12} width="5.6" height="5.6" rx="0.8" fill="#0f172a" />);
-      }
-    }
-  }
+  const downloadUrl =
+    typeof window !== 'undefined'
+      ? `${window.location.origin}/api/download-app`
+      : 'https://micro360.harixtechsolutions.com/api/download-app';
+  const qrSrc = `https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=${encodeURIComponent(downloadUrl)}`;
   return (
-    <svg viewBox="0 0 150 150" className="w-36 h-36 bg-white rounded-xl border border-slate-200 p-1 shadow-2xs" aria-label="Micro360 Mobile App QR Code">
-      <rect width="150" height="150" fill="#ffffff" rx="8" />
-      {cells}
-    </svg>
+    <img
+      src={qrSrc}
+      alt="Micro360 Mobile App QR Code"
+      className="w-36 h-36 bg-white rounded-xl border border-slate-200 p-2 shadow-2xs object-contain"
+    />
   );
 }
 

@@ -33,27 +33,6 @@
   }
 }
 
-@layer components {
-  /* Keep form fields and grid columns from forcing dialogs wider than the viewport. */
-  form {
-    min-width: 0;
-  }
-
-  form > *,
-  form [class*="grid"] > * {
-    min-width: 0;
-  }
-
-  form :is(input, select, textarea) {
-    min-width: 0;
-    max-width: 100%;
-  }
-
-  form :is(input[type="file"]) {
-    width: 100%;
-  }
-}
-
 .tabular-nums {
   font-variant-numeric: tabular-nums;
 }
@@ -62,15 +41,6 @@
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.01em;
-}
-
-.login-card-scroll {
-  scrollbar-width: none;
-  -ms-overflow-style: none;
-}
-
-.login-card-scroll::-webkit-scrollbar {
-  display: none;
 }
 
 /* Soft fintech scrollbars */
@@ -95,11 +65,6 @@
 @page {
   size: A4 portrait;
   margin: 10mm;
-}
-
-@page wide {
-  size: A4 landscape;
-  margin: 8mm;
 }
 
 @media print {
@@ -176,15 +141,6 @@
     box-sizing: border-box !important;
     overflow: visible !important;
     page-break-inside: auto;
-  }
-  .a4-print-sheet,
-  .a4-print-sheet * {
-    overflow-wrap: anywhere;
-  }
-  .a4-landscape {
-    page: wide;
-    width: 281mm !important;
-    max-width: 281mm !important;
   }
   .a4-print-sheet table {
     width: 100% !important;

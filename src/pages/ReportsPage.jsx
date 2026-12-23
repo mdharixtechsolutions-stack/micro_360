@@ -391,11 +391,10 @@ export default function ReportsPage({ subView = 'demand_vs_collection', settings
         interest: round2(acc.interest + Number(r.interest_demand || 0)),
         savings: round2(acc.savings + Number(r.savings_demand || 0)),
         demand: round2(acc.demand + Number(r.total_demand || 0)),
-        penalty: round2(acc.penalty + Number(r.penalty_demand || 0)),
         collected: round2(acc.collected + Number(r.total_collected || 0)),
         balance: round2(acc.balance + Number(r.balance_due || 0))
       }),
-      { members: 0, principal: 0, interest: 0, savings: 0, demand: 0, penalty: 0, collected: 0, balance: 0 }
+      { members: 0, principal: 0, interest: 0, savings: 0, demand: 0, collected: 0, balance: 0 }
     );
   }, [activeKey, filteredRows]);
 
@@ -681,7 +680,6 @@ export default function ReportsPage({ subView = 'demand_vs_collection', settings
                   <th className="py-3 px-3 font-semibold text-right">Interest</th>
                   <th className="py-3 px-3 font-semibold text-right">Savings</th>
                   <th className="py-3 px-3 font-semibold text-right">Total Demand</th>
-                  <th className="py-3 px-3 font-semibold text-right">Penalty</th>
                   <th className="py-3 px-3 font-semibold text-right">Collected</th>
                   <th className="py-3 px-3 font-semibold text-right">Balance Due</th>
                   <th className="py-3 px-3 font-semibold text-right">Eff %</th>
@@ -690,13 +688,13 @@ export default function ReportsPage({ subView = 'demand_vs_collection', settings
               <tbody className="divide-y divide-slate-100">
                 {loading && paged.length === 0 ? (
                   <tr>
-                    <td colSpan={13} className="py-10 text-center text-slate-500">
+                    <td colSpan={12} className="py-10 text-center text-slate-500">
                       Loading group demand records...
                     </td>
                   </tr>
                 ) : paged.length === 0 ? (
                   <tr>
-                    <td colSpan={13} className="py-10 text-center text-slate-400">
+                    <td colSpan={12} className="py-10 text-center text-slate-400">
                       No group demand records found for the selected filters.
                     </td>
                   </tr>
@@ -725,7 +723,7 @@ export default function ReportsPage({ subView = 'demand_vs_collection', settings
                             <div className="text-slate-500">{row.collection_day}</div>
                             {(row.next_collection_date || nextCollectionDate) && (
                               <div className="text-[11px] font-mono-num font-semibold text-indigo-700 mt-0.5">
-                                {row.collection_date_shifted ? `Collect ${row.scheduled_collection_date} · Original due ${row.next_collection_date}` : `Next Due: ${nextCollectionDate || row.next_collection_date}`}
+                                Next Due: {nextCollectionDate || row.next_collection_date}
                               </div>
                             )}
                           </td>
@@ -738,7 +736,6 @@ export default function ReportsPage({ subView = 'demand_vs_collection', settings
                           <td className="py-3 px-3 text-right font-mono-num text-slate-700">{formatINR(row.interest_demand)}</td>
                           <td className="py-3 px-3 text-right font-mono-num text-slate-700">{formatINR(row.savings_demand)}</td>
                           <td className="py-3 px-3 text-right font-mono-num font-bold text-slate-900">{formatINR(row.total_demand)}</td>
-                          <td className="py-3 px-3 text-right font-mono-num font-semibold text-amber-700">{formatINR(row.penalty_demand || 0)}</td>
                           <td className="py-3 px-3 text-right font-mono-num font-bold text-emerald-700">{formatINR(row.total_collected)}</td>
                           <td className="py-3 px-3 text-right font-mono-num font-bold text-rose-600">{formatINR(row.balance_due)}</td>
                           <td className="py-3 px-3 text-right font-mono-num font-bold text-indigo-700">{row.collection_efficiency_pct}%</td>
@@ -746,7 +743,7 @@ export default function ReportsPage({ subView = 'demand_vs_collection', settings
 
                         {isExpanded && (
                           <tr>
-                            <td colSpan={13} className="bg-slate-50/80 px-6 py-4 border-y border-indigo-100">
+                            <td colSpan={12} className="bg-slate-50/80 px-6 py-4 border-y border-indigo-100">
                               <div className="bg-white border border-slate-200 rounded-xl overflow-hidden shadow-xs">
                                 <div className="px-4 py-2.5 bg-indigo-50/70 border-b border-indigo-100 flex flex-wrap items-center justify-between gap-2">
                                   <div className="text-xs font-bold text-indigo-900">
@@ -784,7 +781,6 @@ export default function ReportsPage({ subView = 'demand_vs_collection', settings
                                         <th className="py-2 px-3 text-right">Interest</th>
                                         <th className="py-2 px-3 text-right">Savings</th>
                                         <th className="py-2 px-3 text-right">Total Demand</th>
-                                          <th className="py-2 px-3 text-right">Penalty</th>
                                         <th className="py-2 px-3 text-right">Collected</th>
                                         <th className="py-2 px-3 text-right">Balance Due</th>
                                         <th className="py-2 px-3">Status</th>
@@ -799,14 +795,13 @@ export default function ReportsPage({ subView = 'demand_vs_collection', settings
                                           </td>
                                           <td className="py-2 px-3 font-mono-num font-semibold text-indigo-700">{m.loan_no}</td>
                                           <td className="py-2 px-3 font-mono-num text-slate-600">
-                                            {m.collection_date_shifted ? `Collect ${m.scheduled_collection_date} · Original due ${m.first_due_in_range}` : `${m.first_due_in_range} → ${m.last_due_in_range}`}
+                                            {m.first_due_in_range} → {m.last_due_in_range}
                                           </td>
                                           <td className="py-2 px-3 text-right font-mono-num">{m.installments_count}</td>
                                           <td className="py-2 px-3 text-right font-mono-num">{formatINR(m.principal_demand)}</td>
                                           <td className="py-2 px-3 text-right font-mono-num">{formatINR(m.interest_demand)}</td>
                                           <td className="py-2 px-3 text-right font-mono-num">{formatINR(m.savings_demand)}</td>
                                           <td className="py-2 px-3 text-right font-mono-num font-bold text-slate-900">{formatINR(m.total_demand)}</td>
-                                          <td className="py-2 px-3 text-right font-mono-num font-semibold text-amber-700">{formatINR(m.penalty_demand || 0)}</td>
                                           <td className="py-2 px-3 text-right font-mono-num font-bold text-emerald-700">{formatINR(m.collected_amount)}</td>
                                           <td className="py-2 px-3 text-right font-mono-num font-bold text-rose-600">{formatINR(m.balance_due)}</td>
                                           <td className="py-2 px-3"><StatusBadge status={m.loan_status} /></td>
@@ -835,7 +830,6 @@ export default function ReportsPage({ subView = 'demand_vs_collection', settings
                     <td className="py-3 px-3 text-right font-mono-num">{formatINR(demandTotals.interest)}</td>
                     <td className="py-3 px-3 text-right font-mono-num">{formatINR(demandTotals.savings)}</td>
                     <td className="py-3 px-3 text-right font-mono-num">{formatINR(demandTotals.demand)}</td>
-                    <td className="py-3 px-3 text-right font-mono-num font-semibold text-amber-700">{formatINR(demandTotals.penalty)}</td>
                     <td className="py-3 px-3 text-right font-mono-num text-emerald-700">{formatINR(demandTotals.collected)}</td>
                     <td className="py-3 px-3 text-right font-mono-num text-rose-600">{formatINR(demandTotals.balance)}</td>
                     <td className="py-3 px-3 text-right font-mono-num text-indigo-700">

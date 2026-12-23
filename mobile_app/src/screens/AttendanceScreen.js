@@ -35,7 +35,6 @@ export default function AttendanceScreen() {
   const [locationLabel, setLocationLabel] = useState(user?.branch_name || 'Field Geo-Fence Zone');
   const [remarks, setRemarks] = useState('');
   const [banner, setBanner] = useState(null);
-  const [onDuty, setOnDuty] = useState(false);
 
   const loadLogs = useCallback(async () => {
     try {
@@ -96,26 +95,7 @@ export default function AttendanceScreen() {
   useEffect(() => {
     loadLogs();
     captureGps();
-    apiFetch(`/attendance/current?date=${encodeURIComponent(date)}`).then((row) => setOnDuty(Boolean(row?.check_in_time && !row?.check_out_time))).catch(() => {});
   }, [loadLogs, captureGps]);
-
-  useEffect(() => {
-    if (!onDuty) return undefined;
-    let busy = false;
-    const timer = setInterval(async () => {
-      if (busy) return;
-      busy = true;
-      try {
-        const { captureAndLogStaffLocation } = await import('../services/staffLocationService');
-        await captureAndLogStaffLocation({ staffId: user?.id, attendanceDate: date, actionTag: 'Location Ping' });
-      } catch (_) {
-        // The next periodic ping retries if GPS or network is temporarily unavailable.
-      } finally {
-        busy = false;
-      }
-    }, 5 * 60 * 1000);
-    return () => clearInterval(timer);
-  }, [onDuty, user?.id, date]);
 
   const captureLiveSelfie = async () => {
     setBanner(null);
@@ -155,7 +135,6 @@ export default function AttendanceScreen() {
   };
 
   const handlePunch = async (punchType) => {
-    const isOut = String(punchType || 'IN').toUpperCase() === 'OUT';
     if (!selfieData) {
       setBanner({ type: 'err', text: 'Capture a live camera selfie before punching in/out.' });
       return;
@@ -184,11 +163,6 @@ export default function AttendanceScreen() {
         method: 'POST',
         body: JSON.stringify(payload)
       });
-      try {
-        const { captureAndLogStaffLocation } = await import('../services/staffLocationService');
-        await captureAndLogStaffLocation({ staffId: user?.id, attendanceDate: date, actionTag: isOut ? 'Check-Out' : 'Check-In' });
-      } catch (_) {}
-      setOnDuty(!isOut);
       const rec = saved?.record || saved || {};
       const punchTime = punchType === 'OUT' ? rec.check_out_time : rec.check_in_time;
       setBanner({

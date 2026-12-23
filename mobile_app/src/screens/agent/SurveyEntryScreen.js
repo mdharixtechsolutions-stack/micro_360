@@ -12,7 +12,6 @@ import {
 import { useAuth } from '../../context/AuthContext';
 import { apiFetch } from '../../services/api';
 import { enqueueOfflineItem } from '../../services/offlineSync';
-import { captureAndLogStaffLocation, captureCurrentStaffCoordinates } from '../../services/staffLocationService';
 import { COLORS, formatINR, todayISO } from '../../utils/theme';
 
 export default function SurveyEntryScreen() {
@@ -55,11 +54,6 @@ export default function SurveyEntryScreen() {
       return;
     }
 
-    let surveyLocation = null;
-    try {
-      surveyLocation = await captureCurrentStaffCoordinates();
-    } catch (_) {}
-
     const payload = {
       customerName: customerName.trim(),
       mobile: mobile.trim(),
@@ -71,9 +65,9 @@ export default function SurveyEntryScreen() {
       proposedAmount: Number(proposedAmount || 0),
       loanPurpose: loanPurpose.trim(),
       status: 'VISITED',
-      gpsLat: surveyLocation?.latitude ?? null,
-      gpsLng: surveyLocation?.longitude ?? null,
-      gpsCapturedAt: surveyLocation?.timestamp || '',
+      gpsLat: 13.0827,
+      gpsLng: 80.2707,
+      gpsCapturedAt: new Date().toISOString(),
       remarks: 'Mobile App Field Survey'
     };
 
@@ -84,9 +78,6 @@ export default function SurveyEntryScreen() {
         method: 'POST',
         body: JSON.stringify(payload)
       });
-      try {
-        await captureAndLogStaffLocation({ staffId: user?.id, attendanceDate: todayISO(), actionTag: 'Survey', referenceType: 'SURVEY', referenceId: created.id });
-      } catch (_) {}
       setBanner({ type: 'ok', text: `Survey ${created.survey_code} saved on server.` });
       setCustomerName('');
       setMobile('');

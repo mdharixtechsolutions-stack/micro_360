@@ -1,10 +1,9 @@
 import React, { useState } from 'react';
 import {
   ArrowLeft, Receipt, CheckCircle2, Share2, Copy, Check, Printer, BookOpen, FileCheck2, Pencil,
-  Landmark, ShieldCheck, FileText, ZoomIn, X, Sparkles, User, Users, MapPin, ExternalLink
+  Landmark, ShieldCheck, FileText, ZoomIn, X, Sparkles, User, Users
 } from 'lucide-react';
 import { computeSchemeDueSummary, formatINR, round2 } from '../domain/loanMath.js';
-import { calculateFixedOverduePenalty } from '../domain/penalty.js';
 import { StatusBadge } from './UiPrimitives.jsx';
 
 function resolveImageSrc(raw) {
@@ -85,7 +84,6 @@ export default function LoanFullView({
   if (!loan) return null;
 
   const dues = computeSchemeDueSummary(loan, installments);
-  const penaltyAccrued = calculateFixedOverduePenalty(installments, loan.penalty_amount, new Date().toISOString().slice(0, 10));
   const feesDeducted = dues.feesDeducted;
   const netDisbursed = round2(Number(loan.net_disbursement ?? (Number(loan.principal_amount || 0) - feesDeducted)));
   const canCollectReceipt = loan.approval_status === 'APPROVED' && loan.loan_status !== 'CLOSED' && loan.loan_status !== 'REJECTED';
@@ -267,10 +265,8 @@ export default function LoanFullView({
           <div className="font-bold text-slate-900 text-sm">{loan.customer_name}</div>
           <div className="font-mono-num text-slate-600">{loan.customer_code} · {loan.customer_mobile || '-'}</div>
           <div className="text-slate-600">DOB: {loan.customer_dob || '-'} · {loan.customer_gender || '-'}</div>
-          <div className="text-slate-600">Blood Relation: {loan.customer_blood_relation || '-'}</div>
           <div className="font-mono-num text-slate-600">Aadhaar: {loan.customer_aadhaar || '-'} · PAN: {loan.customer_pan || '-'}</div>
           <div className="text-slate-500 pt-1 border-t border-slate-100">{loan.customer_address || '-'}</div>
-          {loan.gps_lat != null && loan.gps_lng != null && <a className="inline-flex items-center gap-1 text-xs text-blue-700 hover:underline" target="_blank" rel="noreferrer" href={`https://maps.google.com/?q=${loan.gps_lat},${loan.gps_lng}`}><MapPin className="w-3.5 h-3.5" /> View saved loan location{loan.location_address ? ` · ${loan.location_address}` : ''} <ExternalLink className="w-3 h-3" /></a>}
         </div>
 
         <div className="p-4 rounded-2xl border border-slate-200 bg-white shadow-xs space-y-1.5">
@@ -283,7 +279,6 @@ export default function LoanFullView({
           <div className="text-slate-600">Scheme: {loan.scheme_name || 'Direct Loan'} · Tenure: {loan.tenure}</div>
           <div className="font-mono-num text-slate-600">Loan Date: {loan.loan_date} · First Due: {loan.first_due_date || '-'}</div>
           <div className="text-slate-600">Branch: {loan.branch_name || '-'} · Center: {loan.location_name || '-'}</div>
-          <div className="text-amber-700 font-semibold">Accrued overdue penalty: {formatINR(penaltyAccrued)}</div>
           <div className="font-mono-num text-slate-500 pt-1 border-t border-slate-100">
             Proc. Fee: {formatINR(loan.processing_fee || 0)} · Ins.: {formatINR(loan.insurance_fee || 0)} · Mode: {loan.disbursement_mode || 'CASH'}
           </div>
@@ -380,7 +375,6 @@ export default function LoanFullView({
                 <th className="py-2.5 px-3 text-right">Total Due</th>
                 <th className="py-2.5 px-3 text-right">Paid</th>
                 <th className="py-2.5 px-3 text-right">Due Part Balance</th>
-                <th className="py-2.5 px-3 text-right">Overdue Penalty</th>
                 <th className="py-2.5 px-3">Paid Date</th>
                 <th className="py-2.5 px-3">Status</th>
               </tr>
@@ -388,15 +382,11 @@ export default function LoanFullView({
             <tbody className="divide-y divide-slate-100">
               {installments.length === 0 ? (
                 <tr>
-                  <td colSpan={11} className="py-6 text-center text-slate-400">No installment schedule generated yet.</td>
+                  <td colSpan={10} className="py-6 text-center text-slate-400">No installment schedule generated yet.</td>
                 </tr>
               ) : (
                 installments.map((inst) => {
                   const partBalance = round2(Math.max(0, Number(inst.total_due || 0) - Number(inst.paid_amount || 0)));
-                  const paidOnTime = String(inst.status || '').toUpperCase() === 'PAID' && inst.paid_date && inst.paid_date <= inst.due_date;
-                  const instPenalty = !paidOnTime && inst.due_date < new Date().toISOString().slice(0, 10)
-                    ? round2(Math.max(0, Number(loan.penalty_amount || 0) - Number(inst.paid_penalty || 0)))
-                    : 0;
                   const rawInstStatus = String(inst.status || '').toUpperCase();
                   const instStatus = loan.approval_status === 'PENDING' || !['PAID', 'PARTIAL'].includes(rawInstStatus)
                     ? 'UNPAID'
@@ -415,7 +405,6 @@ export default function LoanFullView({
                       <td className="py-2 px-3 text-right font-mono-num font-bold text-rose-600">
                         {formatINR(loan.approval_status === 'PENDING' ? inst.total_due : partBalance)}
                       </td>
-                      <td className="py-2 px-3 text-right font-mono-num font-semibold text-amber-700">{formatINR(instPenalty)}</td>
                       <td className="py-2 px-3 font-mono-num text-slate-500">{inst.paid_date || '-'}</td>
                       <td className="py-2 px-3"><StatusBadge status={instStatus} /></td>
                     </tr>
@@ -487,7 +476,7 @@ export default function LoanFullView({
           className="fixed inset-0 z-50 bg-slate-900/80 backdrop-blur-xs flex items-center justify-center p-4 no-print"
           onClick={() => setZoomMedia(null)}
         >
-          <div className="bg-white rounded-2xl max-w-2xl w-full max-h-[calc(100dvh-2rem)] min-w-0 p-3 sm:p-4 space-y-3 shadow-2xl overflow-y-auto" onClick={(e) => e.stopPropagation()}>
+          <div className="bg-white rounded-2xl max-w-2xl w-full p-4 space-y-3 shadow-2xl" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between border-b border-slate-100 pb-2">
               <h4 className="font-bold text-sm text-slate-900">{zoomMedia.label}</h4>
               <button type="button" onClick={() => setZoomMedia(null)} className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500">

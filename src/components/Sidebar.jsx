@@ -17,8 +17,7 @@ export const MENU_TREE = [
     children: [
       { key: 'locations', label: 'Location / Center Master' },
       { key: 'groups', label: 'Group Master' },
-      { key: 'schemes', label: 'Scheme Master' },
-      { key: 'holidays', label: 'Holiday Calendar' }
+      { key: 'schemes', label: 'Scheme Master' }
     ]
   },
   { key: 'customer', label: 'Customer', icon: Users, children: [] },
@@ -75,8 +74,7 @@ export const MENU_TREE = [
       { key: 'bank_book', label: 'Bank Book' },
       { key: 'trial_balance', label: 'Trial Balance' },
       { key: 'profit_loss', label: 'Profit and Loss' },
-      { key: 'balance_sheet', label: 'Balance Sheet' },
-      { key: 'savings_refund', label: 'Saving Refund' }
+      { key: 'balance_sheet', label: 'Balance Sheet' }
     ]
   },
   {

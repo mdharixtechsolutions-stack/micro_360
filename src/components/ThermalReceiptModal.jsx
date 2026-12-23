@@ -44,7 +44,7 @@ export default function ThermalReceiptModal({
     receiptNo: norm.receiptNo,
     customerName: norm.customerName,
     loanNo: norm.loanNo,
-    amountPaid: norm.grandTotalPaid,
+    amountPaid: norm.totalPaid,
     paymentMode: norm.paymentMode,
     balanceAfter: norm.balanceAfter
   });
@@ -265,7 +265,7 @@ export default function ThermalReceiptModal({
               )}
               <div className={`flex justify-between gap-2 pt-1.5 mt-1 border-t border-slate-300 font-extrabold ${isCompact ? 'text-xs' : 'text-sm'}`}>
                 <span>{t('common.totalPaid', 'TOTAL PAID')}</span>
-                <span className="font-mono-num">{formatINR(norm.grandTotalPaid)}</span>
+                <span className="font-mono-num">{formatINR(norm.totalPaid)}</span>
               </div>
               {showBal && (
                 <div className="flex justify-between gap-2 text-[10px]">
