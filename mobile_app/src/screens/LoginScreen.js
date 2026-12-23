@@ -12,11 +12,9 @@ import {
   View
 } from 'react-native';
 import {
-  CLOUD_SERVER_URL,
   DEFAULT_SERVER_URL,
-  LOCAL_EMULATOR_SERVER_URL,
-  LOCAL_HOST_SERVER_URL,
   PACKAGE_ID,
+  apiFetch,
   getServerUrl,
   setApiBaseUrl
 } from '../config/api';
@@ -30,7 +28,6 @@ export default function LoginScreen() {
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [serverUrl, setServerUrl] = useState(DEFAULT_SERVER_URL);
-  const [showServerConfig, setShowServerConfig] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [branches, setBranches] = useState([]);
@@ -154,44 +151,6 @@ export default function LoginScreen() {
             <MaterialCommunityIcons name="chevron-down" size={22} color={COLORS.slate500} />
           </TouchableOpacity>
           {branchesError ? <Text style={styles.branchError}>{branchesError}</Text> : null}
-
-          <TouchableOpacity
-            onPress={() => setShowServerConfig((s) => !s)}
-            style={styles.configToggle}
-          >
-            <Text style={styles.configToggleText}>
-              {showServerConfig ? 'Hide Server URL' : 'Configure API Server URL'}
-            </Text>
-          </TouchableOpacity>
-
-          {showServerConfig ? (
-            <View style={styles.serverWrap}>
-              <Text style={styles.label}>Micro360 Server URL</Text>
-              <TextInput
-                style={styles.input}
-                value={serverUrl}
-                onChangeText={setServerUrl}
-                placeholder={DEFAULT_SERVER_URL}
-                placeholderTextColor={COLORS.slate400}
-                autoCapitalize="none"
-                autoCorrect={false}
-              />
-              <Text style={styles.hintText}>
-                Default Android Emulator backend: {DEFAULT_SERVER_URL}
-              </Text>
-              <View style={styles.presetRow}>
-                <TouchableOpacity style={styles.presetBtn} onPress={() => setServerUrl(LOCAL_EMULATOR_SERVER_URL)}>
-                  <Text style={styles.presetText}>Emulator :4000</Text>
-                </TouchableOpacity>
-                <TouchableOpacity style={styles.presetBtn} onPress={() => setServerUrl(LOCAL_HOST_SERVER_URL)}>
-                  <Text style={styles.presetText}>USB/Local :4000</Text>
-                </TouchableOpacity>
-                <TouchableOpacity style={styles.presetBtn} onPress={() => setServerUrl(CLOUD_SERVER_URL)}>
-                  <Text style={styles.presetText}>Cloud Host</Text>
-                </TouchableOpacity>
-              </View>
-            </View>
-          ) : null}
 
           <TouchableOpacity
             style={[styles.loginBtn, submitting && styles.loginBtnDisabled]}
